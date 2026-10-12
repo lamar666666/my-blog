@@ -39,6 +39,12 @@ pwsh -File scripts/stop.ps1
 
 如果已有容器名称或网络不同，调整 `infra/compose.yml` 的主机名，并在 `.env` 添加 `EXTERNAL_DOCKER_NETWORK=你的网络名`。修改后台密码后重新创建后端容器。
 
+## 技术阅读内容
+
+`content/curated` 保存 8 篇基于官方指南整理的中文导读，涵盖 Vue、Spring、MyBatis-Plus、MySQL、Redis 和 Docker。每篇注明来源并附原文链接，正文包含简短概括及本站实践建议。
+
+当前本地博客已导入。迁移到新的数据库后，运行 `pwsh -File scripts/import-articles.ps1` 可重新发布；相同 slug 会跳过，不覆盖已有文章。远程导入的参数与凭据用法见 `content/curated/README.md`。
+
 ## 验证与构建
 ```powershell
 mvn -B -f backend/pom.xml test

@@ -1,0 +1,10 @@
+[
+  {"slug":"reading-docker-compose-production","title":"从本地到云端：Docker Compose 上线前该调整什么","excerpt":"Docker 官方生产部署指南导读：开发环境能启动，不代表配置已适合上线。一起检查镜像、端口、环境变量和更新流程。","category":"部署运维","tags":"Docker,Compose,部署,官方导读","cover":"/images/island-night.png","featured":false,"file":"docker-compose-production.md"},
+  {"slug":"reading-mysql-explain","title":"慢查询先别急着加索引：读懂 MySQL EXPLAIN","excerpt":"MySQL 官方执行计划指南导读：先理解数据库怎样访问表、选择索引和连接数据，再决定优化方向。","category":"数据库","tags":"MySQL,SQL,性能优化,官方导读","cover":"/images/mountains.jpg","featured":false,"file":"mysql-explain.md"},
+  {"slug":"reading-redis-eviction","title":"Redis 内存用满以后：缓存淘汰策略怎么选","excerpt":"Redis 官方淘汰策略指南导读：内存限制、过期时间与淘汰不是同一件事，缓存需要明确容量和重建边界。","category":"数据库","tags":"Redis,缓存,内存,官方导读","cover":"/images/glass.svg","featured":false,"file":"redis-eviction.md"},
+  {"slug":"reading-mybatis-plus-wrapper","title":"把查询写清楚：MyBatis-Plus Wrapper 的使用边界","excerpt":"MyBatis-Plus 官方条件构造器导读：用结构化条件表达查询，把字段和排序规则留在后端，避免动态拼接 SQL。","category":"后端开发","tags":"Java,MyBatis-Plus,SQL,官方导读","cover":"/images/mountains.jpg","featured":false,"file":"mybatis-plus-wrapper.md"},
+  {"slug":"reading-spring-csrf","title":"已经登录，为什么还需要 CSRF 防护","excerpt":"Spring Security 官方 CSRF 指南导读：Cookie 能证明会话，却不能单独证明一次写入请求来自可信页面。","category":"后端开发","tags":"Spring Security,CSRF,安全,官方导读","cover":"/images/island-night.png","featured":false,"file":"spring-csrf.md"},
+  {"slug":"reading-spring-rest","title":"从一个接口开始：Spring REST 服务的清晰边界","excerpt":"Spring 官方 REST 入门指南导读：理解控制器、请求参数和 JSON 响应，再为实际业务补上校验、权限与错误处理。","category":"后端开发","tags":"Java,Spring Boot,REST,官方导读","cover":"/images/mountains.jpg","featured":false,"file":"spring-rest.md"},
+  {"slug":"reading-vue-reactivity","title":"响应式不是魔法：Vue 中的数据为什么会更新","excerpt":"Vue 官方响应式原理导读：理解依赖追踪与代理访问，以及普通 reactive 对象的基础类型属性在解构时发生了什么。","category":"前端开发","tags":"Vue,响应式,TypeScript,官方导读","cover":"/images/glass.svg","featured":false,"file":"vue-reactivity.md"},
+  {"slug":"reading-vue-performance","title":"让 Vue 页面更快：先测量，再优化","excerpt":"Vue 官方性能指南导读：区分首屏加载与交互更新，用路由懒加载、按需依赖和稳定的数据传递改善体验。","category":"前端开发","tags":"Vue,Vite,性能优化,官方导读","cover":"/images/glass.svg","featured":true,"file":"vue-performance.md"}
+]
