@@ -1,0 +1,102 @@
+name: my-blog
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: myblog-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      TZ: Asia/Shanghai
+    command: >-
+      --innodb-buffer-pool-size=160M
+      --innodb-log-buffer-size=16M
+      --innodb-redo-log-capacity=64M
+      --performance-schema=OFF
+      --character-set-server=utf8mb4
+      --collation-server=utf8mb4_unicode_ci
+      --max-connections=50
+    volumes:
+      - /data/my-blog/data/mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-p$${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+    restart: unless-stopped
+    networks: [blog]
+
+  redis:
+    image: redis:7-alpine
+    container_name: myblog-redis
+    command: redis-server --appendonly yes --maxmemory 64mb --maxmemory-policy allkeys-lru --save 60 1
+    volumes:
+      - /data/my-blog/data/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 18
+    restart: unless-stopped
+    networks: [blog]
+
+  minio:
+    image: dappros/minio:RELEASE.2025-09-07T16-13-09Z
+    container_name: myblog-minio
+    command: server /data --console-address ':9001'
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - /data/my-blog/data/minio:/data
+    ports:
+      - '127.0.0.1:9001:9001'
+    restart: unless-stopped
+    networks: [blog]
+
+  backend:
+    build:
+      context: /data/my-blog/app/backend
+    image: myblog-backend:local
+    container_name: myblog-backend
+    env_file: ./.env
+    environment:
+      SERVER_PORT: "8080"
+      TZ: Asia/Shanghai
+      JAVA_TOOL_OPTIONS: "-Xmx384m -Xms128m"
+      MYSQL_HOST: mysql
+      MYSQL_PORT: "3306"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      MINIO_ENDPOINT: http://minio:9000
+      COOKIE_SECURE: "false"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    restart: unless-stopped
+    networks: [blog]
+
+  frontend:
+    image: nginx:1.27-alpine
+    container_name: myblog-frontend
+    volumes:
+      - /data/my-blog/app/frontend/dist:/usr/share/nginx/html:ro
+      - /data/my-blog/app/games/duck:/usr/share/nginx/html/games/duck:ro
+      - /data/my-blog/app/games/garden:/usr/share/nginx/html/games/garden:ro
+      - /data/my-blog/deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - '80:80'
+    depends_on:
+      - backend
+    restart: unless-stopped
+    networks: [blog]
+
+networks:
+  blog:
+    name: my-blog-net

@@ -1,4 +1,4 @@
-param([string]$ApiBase='http://127.0.0.1:5173/api',[switch]$UpdateExisting)
+﻿param([string]$ApiBase='http://127.0.0.1:5173/api',[switch]$UpdateExisting)
 $ErrorActionPreference='Stop'
 $taskRoot=Split-Path $PSScriptRoot -Parent
 $taskApi=$ApiBase.TrimEnd('/')
@@ -26,7 +26,7 @@ $taskToken=Invoke-RestMethod "$taskApi/auth/csrf" -SessionVariable taskSession -
 $taskHeaders=@{};$taskHeaders[$taskToken.headerName]=$taskToken.token
 $taskAuthenticated=$false;$taskCreated=0;$taskSkipped=0;$taskUpdated=0
 try{
-  Invoke-RestMethod "$taskApi/auth/login" -Method Post -ContentType 'application/json' -Body (@{username=$taskUsername;password=$taskPassword}|ConvertTo-Json) -Headers $taskHeaders -WebSession $taskSession -TimeoutSec 20|Out-Null
+  Invoke-RestMethod "$taskApi/auth/login" -Method Post -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes((@{username=$taskUsername;password=$taskPassword}|ConvertTo-Json))) -Headers $taskHeaders -WebSession $taskSession -TimeoutSec 20|Out-Null
   $taskAuthenticated=$true
   $taskExisting=[Collections.Generic.Dictionary[string,long]]::new()
   $taskPage=1
@@ -41,10 +41,10 @@ try{
       $taskId=$taskExisting[$taskInput.slug]
       $taskCurrent=Invoke-RestMethod "$taskApi/admin/articles/$taskId" -WebSession $taskSession -TimeoutSec 20
       $taskInput.published=[bool]$taskCurrent.published;$taskInput.featured=[bool]$taskCurrent.featured
-      Invoke-RestMethod "$taskApi/admin/articles/$taskId" -Method Put -ContentType 'application/json' -Body ($taskInput|ConvertTo-Json -Depth 4) -Headers $taskHeaders -WebSession $taskSession -TimeoutSec 30|Out-Null
+      Invoke-RestMethod "$taskApi/admin/articles/$taskId" -Method Put -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes(($taskInput|ConvertTo-Json -Depth 4))) -Headers $taskHeaders -WebSession $taskSession -TimeoutSec 30|Out-Null
       $taskUpdated++;Write-Host "已更新：$($taskInput.title)";continue
     }
-    $taskCreatedArticle=Invoke-RestMethod "$taskApi/admin/articles" -Method Post -ContentType 'application/json' -Body ($taskInput|ConvertTo-Json -Depth 4) -Headers $taskHeaders -WebSession $taskSession -TimeoutSec 30
+    $taskCreatedArticle=Invoke-RestMethod "$taskApi/admin/articles" -Method Post -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes(($taskInput|ConvertTo-Json -Depth 4))) -Headers $taskHeaders -WebSession $taskSession -TimeoutSec 30
     $taskExisting[$taskInput.slug]=[long]$taskCreatedArticle.id;$taskCreated++;Write-Host "已发布：$($taskInput.title)"
   }
   Write-Host "导入完成：新增 $taskCreated 篇，更新 $taskUpdated 篇，跳过 $taskSkipped 篇。"
