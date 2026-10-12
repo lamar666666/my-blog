@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+node_modules/
+frontend/dist/
+backend/target/
+.runtime/
+*.log
+*.tsbuildinfo
+.idea/
+.DS_Store

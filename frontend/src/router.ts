@@ -1,0 +1,12 @@
+import { createRouter, createWebHistory } from 'vue-router'
+const router = createRouter({ history: createWebHistory(), scrollBehavior(to) { return to.hash ? { el: to.hash, top: 100, behavior: 'smooth' } : { top: 0 } }, routes: [
+  { path: '/', component: () => import('./views/HomeView.vue') },
+  { path: '/articles', component: () => import('./views/ArticlesView.vue') },
+  { path: '/articles/:slug', component: () => import('./views/ArticleView.vue') },
+  { path: '/projects', component: () => import('./views/ProjectsView.vue') },
+  { path: '/notes', component: () => import('./views/NotesView.vue') },
+  { path: '/about', component: () => import('./views/AboutView.vue') },
+  { path: '/admin', component: () => import('./views/AdminView.vue') },
+  { path: '/:pathMatch(.*)*', component: () => import('./views/NotFoundView.vue') }
+] })
+export default router

@@ -1,0 +1,16 @@
+# Build upstream source when prebuilt community images are unavailable.
+FROM golang:1.24-bookworm AS build
+ARG MINIO_VERSION=RELEASE.2025-09-07T16-13-09Z
+WORKDIR /src
+ADD https://github.com/minio/minio/archive/refs/tags/${MINIO_VERSION}.tar.gz /tmp/minio.tar.gz
+RUN tar xzf /tmp/minio.tar.gz --strip-components=1 -C /src
+ENV GOPROXY=https://proxy.golang.org,direct
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/minio .
+FROM eclipse-temurin:21-jre
+COPY --from=build /out/minio /usr/local/bin/minio
+COPY --from=build /src/LICENSE /usr/share/licenses/minio/LICENSE
+RUN mkdir /data && chown 10001:10001 /data
+USER 10001:10001
+EXPOSE 9000 9001
+ENTRYPOINT ["/usr/local/bin/minio"]
+CMD ["server", "/data", "--console-address", ":9001"]

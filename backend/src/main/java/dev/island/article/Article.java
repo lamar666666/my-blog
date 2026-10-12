@@ -1,0 +1,22 @@
+package dev.island.article;
+
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import java.time.LocalDateTime;
+
+public class Article {
+    @TableId(type = IdType.AUTO)
+    public Long id;
+    public String title;
+    public String slug;
+    public String excerpt;
+    public String content;
+    public String category;
+    public String tags;
+    public String cover;
+    public Boolean published;
+    public Boolean featured;
+    public LocalDateTime createdAt;
+    public LocalDateTime updatedAt;
+    public LocalDateTime publishedAt;
+}

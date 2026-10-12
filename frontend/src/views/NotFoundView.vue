@@ -1,0 +1,1 @@
+<template><div class="shell page-view empty-state"><span class="eyebrow">404 / UNCHARTED WATERS</span><h1>这片海域，还没有小岛。</h1><p>地址可能有误，回首页继续探索吧。</p><RouterLink class="button primary" to="/">回到首页 ↗</RouterLink></div></template>

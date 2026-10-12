@@ -1,0 +1,88 @@
+package dev.island.article;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.ObjectMapper;
+
+@Service
+public class ArticleService {
+    private final ArticleMapper mapper;
+    private final StringRedisTemplate redis;
+    private final ObjectMapper json;
+    private final boolean cacheEnabled;
+    public ArticleService(ArticleMapper mapper, StringRedisTemplate redis, ObjectMapper json, @Value("${app.cache-enabled}") boolean cacheEnabled) {
+        this.mapper = mapper; this.redis = redis; this.json = json; this.cacheEnabled = cacheEnabled;
+    }
+    public record ArticlePage(List<Article> items, long total, int page, int size) {}
+    public ArticlePage list(String query, String category, int page, int size, boolean admin, boolean featured) {
+        page = Math.max(1, page); size = Math.max(1, Math.min(30, size));
+        QueryWrapper<Article> filter = new QueryWrapper<>();
+        if (!admin) filter.eq("published", true);
+        if (featured) filter.eq("featured", true);
+        if (query != null && !query.isBlank()) {
+            String term = query.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+            filter.and(q -> q.like("title", term).or().like("excerpt", term).or().like("tags", term));
+        }
+        if (category != null && !category.isBlank()) filter.eq("category", category);
+        long total = mapper.selectCount(filter);
+        filter.orderByDesc("published_at").orderByDesc("id");
+        filter.last("LIMIT " + size + " OFFSET " + (long)(page - 1) * size);
+        List<Article> items = mapper.selectList(filter);
+        items.forEach(a -> a.content = "");
+        return new ArticlePage(items, total, page, size);
+    }
+    public Article publicArticle(String slug) {
+        Article result = mapper.selectOne(new QueryWrapper<Article>().eq("slug", slug).eq("published", true));
+        if (result == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "文章不存在或尚未发布");
+        if (cacheEnabled) {
+            try {
+                String cached = redis.opsForValue().get("island:article:" + slug);
+                if (cached != null) {
+                    Article cachedArticle = json.readValue(cached, Article.class);
+                    if (result.updatedAt.equals(cachedArticle.updatedAt)) return cachedArticle;
+                }
+            } catch (Exception ignored) { /* Reading remains available if cache fails. */ }
+        }
+        if (cacheEnabled) {
+            try { redis.opsForValue().set("island:article:" + slug, json.writeValueAsString(result), Duration.ofMinutes(5)); }
+            catch (Exception ignored) { /* MySQL is authoritative. */ }
+        }
+        return result;
+    }
+    public List<String> categories() {
+        return mapper.selectList(new QueryWrapper<Article>().select("category").eq("published", true).groupBy("category")).stream().map(a -> a.category).sorted().toList();
+    }
+    public Article find(long id) {
+        Article a = mapper.selectById(id);
+        if (a == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "文章不存在");
+        return a;
+    }
+    @Transactional
+    public Article save(Long id, ArticleInput input) {
+        Article a = id == null ? new Article() : find(id);
+        String oldSlug = a.slug;
+        LocalDateTime now = LocalDateTime.now();
+        if (id == null) a.createdAt = now;
+        if (input.published() && (a.publishedAt == null || !Boolean.TRUE.equals(a.published))) a.publishedAt = now;
+        a.title = input.title().trim(); a.slug = input.slug(); a.excerpt = input.excerpt().trim();
+        a.content = input.content(); a.category = input.category().trim(); a.tags = input.tags() == null ? "" : input.tags().trim();
+        a.cover = input.cover() == null ? "" : input.cover().trim(); a.published = input.published(); a.featured = input.featured(); a.updatedAt = now;
+        if (!a.cover.isBlank() && !a.cover.startsWith("/api/images/") && !a.cover.startsWith("/images/")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "封面请使用本站上传的图片");
+        if (id == null) mapper.insert(a); else mapper.updateById(a);
+        invalidate(oldSlug); invalidate(a.slug);
+        return a;
+    }
+    @Transactional
+    public void delete(long id) { Article a = find(id); mapper.deleteById(id); invalidate(a.slug); }
+    private void invalidate(String slug) {
+        if (cacheEnabled && slug != null) try { redis.delete("island:article:" + slug); } catch (Exception ignored) { }
+    }
+}
