@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
-const router = createRouter({ history: createWebHistory(), scrollBehavior(to) { return to.hash ? { el: to.hash, top: 100, behavior: 'smooth' } : { top: 0 } }, routes: [
+const router = createRouter({ history: createWebHistory(), scrollBehavior(to) { return to.hash ? { el: to.hash, top: 100, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' } : { top: 0 } }, routes: [
   { path: '/', component: () => import('./views/HomeView.vue') },
   { path: '/articles', component: () => import('./views/ArticlesView.vue') },
   { path: '/articles/:slug', component: () => import('./views/ArticleView.vue') },
