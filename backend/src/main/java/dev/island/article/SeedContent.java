@@ -34,7 +34,7 @@ public class SeedContent implements CommandLineRunner {
 
             我们不必把每一分钟都装满。让探索成为日常，而不是一场竞赛。
             """);
-        create("让缓存成为加速器，而不是单点故障", "redis-cache-design", "关于 Redis 的缓存边界、失效策略，以及如何让数据库始终成为可信的数据来源。", "工程实践", "Redis,后端", "/images/mountains.jpg", false, """
+        create("让缓存成为加速器，而不是单点故障", "redis-cache-design", "关于 Redis 的缓存边界、失效策略，以及如何让数据库始终成为可信的数据来源。", "工程实践", "Redis,后端", "/images/island-night.png", false, """
             ## 先明确数据的归属
 
             MySQL 保存文章，Redis 用于缩短热点内容的读取时间。缓存失效可以重建，正文不能依赖缓存保存。

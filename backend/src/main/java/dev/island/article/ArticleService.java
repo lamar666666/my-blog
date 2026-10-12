@@ -36,7 +36,7 @@ public class ArticleService {
         filter.orderByDesc("published_at").orderByDesc("id");
         filter.last("LIMIT " + size + " OFFSET " + (long)(page - 1) * size);
         List<Article> items = mapper.selectList(filter);
-        items.forEach(a -> a.content = "");
+        items.forEach(a -> { a.readingMinutes = readingMinutes(a); a.content = ""; });
         return new ArticlePage(items, total, page, size);
     }
     public Article publicArticle(String slug) {
@@ -47,10 +47,14 @@ public class ArticleService {
                 String cached = redis.opsForValue().get("island:article:" + slug);
                 if (cached != null) {
                     Article cachedArticle = json.readValue(cached, Article.class);
-                    if (result.updatedAt.equals(cachedArticle.updatedAt)) return cachedArticle;
+                    if (result.updatedAt.equals(cachedArticle.updatedAt)) {
+                        cachedArticle.readingMinutes = readingMinutes(cachedArticle);
+                        return cachedArticle;
+                    }
                 }
             } catch (Exception ignored) { /* Reading remains available if cache fails. */ }
         }
+        result.readingMinutes = readingMinutes(result);
         if (cacheEnabled) {
             try { redis.opsForValue().set("island:article:" + slug, json.writeValueAsString(result), Duration.ofMinutes(5)); }
             catch (Exception ignored) { /* MySQL is authoritative. */ }
@@ -82,6 +86,9 @@ public class ArticleService {
     }
     @Transactional
     public void delete(long id) { Article a = find(id); mapper.deleteById(id); invalidate(a.slug); }
+    private int readingMinutes(Article article) {
+        return Math.max(2, (int)Math.ceil((article.content == null ? 0 : article.content.length()) / 400.0));
+    }
     private void invalidate(String slug) {
         if (cacheEnabled && slug != null) try { redis.delete("island:article:" + slug); } catch (Exception ignored) { }
     }

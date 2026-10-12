@@ -2,6 +2,7 @@ package dev.island.article;
 
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableField;
 import java.time.LocalDateTime;
 
 public class Article {
@@ -19,4 +20,6 @@ public class Article {
     public LocalDateTime createdAt;
     public LocalDateTime updatedAt;
     public LocalDateTime publishedAt;
+    @TableField(exist = false)
+    public Integer readingMinutes;
 }

@@ -41,9 +41,11 @@ pwsh -File scripts/stop.ps1
 
 ## 技术阅读内容
 
-`content/curated` 保存 8 篇基于官方指南整理的中文导读，涵盖 Vue、Spring、MyBatis-Plus、MySQL、Redis 和 Docker。每篇注明来源并附原文链接，正文包含简短概括及本站实践建议。
+`content/curated` 保存 8 篇参考官方文档编写的技术实战笔记，涵盖 Vue、Spring、MyBatis-Plus、MySQL、Redis 和 Docker。正文约 2,300–3,100 字符，每篇有独立封面、来源链接、操作案例、代码和排查步骤。
 
 当前本地博客已导入。迁移到新的数据库后，运行 `pwsh -File scripts/import-articles.ps1` 可重新发布；相同 slug 会跳过，不覆盖已有文章。远程导入的参数与凭据用法见 `content/curated/README.md`。
+
+更新已存在的这 8 篇文章，使用 `pwsh -File scripts/import-articles.ps1 -UpdateExisting`；封面静态资源需随前端一起部署。
 
 ## 验证与构建
 ```powershell
@@ -72,4 +74,4 @@ docker compose --env-file .env -f infra/compose.yml up -d minio
 
 本版本提供开发服务，不包含生产域名、HTTPS、自动备份或线上部署。生产环境需要配置静态资源服务、同源 `/api` 代理及 SPA 路由回退，并设置 HTTPS、安全 Cookie、数据库备份和对象存储备份。
 
-视觉素材：孤岛原画由 ImageGen 生成；山景与湖畔示例封面来自 Unsplash（photo-1464822759023-fed622ff2c3b、photo-1470770841072-f978cf4d019e）；玻璃几何封面为项目内 SVG。
+视觉素材：孤岛原画及 8 张独立专题封面由 ImageGen 生成；山景与湖畔示例封面来自 Unsplash（photo-1464822759023-fed622ff2c3b、photo-1470770841072-f978cf4d019e）；玻璃几何封面为项目内 SVG。文章列表和详情的阅读时长统一依据完整正文估算。

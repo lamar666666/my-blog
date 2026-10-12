@@ -1,4 +1,4 @@
-export interface Article { id:number; title:string; slug:string; excerpt:string; content:string; category:string; tags:string; cover:string; published:boolean; featured:boolean; createdAt:string; updatedAt:string; publishedAt:string|null }
+export interface Article { id:number; title:string; slug:string; excerpt:string; content:string; category:string; tags:string; cover:string; published:boolean; featured:boolean; createdAt:string; updatedAt:string; publishedAt:string|null; readingMinutes?:number }
 export interface ArticlePage { items:Article[]; total:number; page:number; size:number }
 let csrf: {token:string; headerName:string}|null = null
 export async function request<T>(path:string, options:RequestInit = {}):Promise<T> {
@@ -18,4 +18,4 @@ export async function request<T>(path:string, options:RequestInit = {}):Promise<
   return response.json()
 }
 export const dateLabel = (value:string|null) => value ? new Date(value).toLocaleDateString('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit'}).replaceAll('/','.') : '草稿'
-export const readingTime = (a:Article) => Math.max(2,Math.ceil((a.content.length || a.excerpt.length * 8)/400))
+export const readingTime = (a:Article) => a.readingMinutes ?? Math.max(2,Math.ceil(a.content.length/400))

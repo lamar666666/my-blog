@@ -1,4 +1,4 @@
-param([string]$ApiBase='http://127.0.0.1:5173/api')
+param([string]$ApiBase='http://127.0.0.1:5173/api',[switch]$UpdateExisting)
 $ErrorActionPreference='Stop'
 $taskRoot=Split-Path $PSScriptRoot -Parent
 $taskApi=$ApiBase.TrimEnd('/')
@@ -24,23 +24,30 @@ foreach($taskArticle in $taskArticles){
 }
 $taskToken=Invoke-RestMethod "$taskApi/auth/csrf" -SessionVariable taskSession -TimeoutSec 20
 $taskHeaders=@{};$taskHeaders[$taskToken.headerName]=$taskToken.token
-$taskAuthenticated=$false;$taskCreated=0;$taskSkipped=0
+$taskAuthenticated=$false;$taskCreated=0;$taskSkipped=0;$taskUpdated=0
 try{
   Invoke-RestMethod "$taskApi/auth/login" -Method Post -ContentType 'application/json' -Body (@{username=$taskUsername;password=$taskPassword}|ConvertTo-Json) -Headers $taskHeaders -WebSession $taskSession -TimeoutSec 20|Out-Null
   $taskAuthenticated=$true
-  $taskExisting=[Collections.Generic.HashSet[string]]::new()
+  $taskExisting=[Collections.Generic.Dictionary[string,long]]::new()
   $taskPage=1
   do{
     $taskResult=Invoke-RestMethod "$taskApi/admin/articles?page=$taskPage&size=30" -WebSession $taskSession -TimeoutSec 20
-    foreach($taskArticle in $taskResult.items){[void]$taskExisting.Add($taskArticle.slug)}
+    foreach($taskArticle in $taskResult.items){$taskExisting[$taskArticle.slug]=[long]$taskArticle.id}
     $taskPage++
   }while(($taskPage-1)*30 -lt $taskResult.total)
   foreach($taskInput in $taskInputs){
-    if($taskExisting.Contains($taskInput.slug)){Write-Host "跳过已有文章：$($taskInput.title)";$taskSkipped++;continue}
-    Invoke-RestMethod "$taskApi/admin/articles" -Method Post -ContentType 'application/json' -Body ($taskInput|ConvertTo-Json -Depth 4) -Headers $taskHeaders -WebSession $taskSession -TimeoutSec 30|Out-Null
-    [void]$taskExisting.Add($taskInput.slug);$taskCreated++;Write-Host "已发布：$($taskInput.title)"
+    if($taskExisting.ContainsKey($taskInput.slug)){
+      if(!$UpdateExisting){Write-Host "跳过已有文章：$($taskInput.title)";$taskSkipped++;continue}
+      $taskId=$taskExisting[$taskInput.slug]
+      $taskCurrent=Invoke-RestMethod "$taskApi/admin/articles/$taskId" -WebSession $taskSession -TimeoutSec 20
+      $taskInput.published=[bool]$taskCurrent.published;$taskInput.featured=[bool]$taskCurrent.featured
+      Invoke-RestMethod "$taskApi/admin/articles/$taskId" -Method Put -ContentType 'application/json' -Body ($taskInput|ConvertTo-Json -Depth 4) -Headers $taskHeaders -WebSession $taskSession -TimeoutSec 30|Out-Null
+      $taskUpdated++;Write-Host "已更新：$($taskInput.title)";continue
+    }
+    $taskCreatedArticle=Invoke-RestMethod "$taskApi/admin/articles" -Method Post -ContentType 'application/json' -Body ($taskInput|ConvertTo-Json -Depth 4) -Headers $taskHeaders -WebSession $taskSession -TimeoutSec 30
+    $taskExisting[$taskInput.slug]=[long]$taskCreatedArticle.id;$taskCreated++;Write-Host "已发布：$($taskInput.title)"
   }
-  Write-Host "导入完成：新增 $taskCreated 篇，跳过 $taskSkipped 篇。"
+  Write-Host "导入完成：新增 $taskCreated 篇，更新 $taskUpdated 篇，跳过 $taskSkipped 篇。"
 }finally{
   if($taskAuthenticated){try{Invoke-RestMethod "$taskApi/auth/logout" -Method Post -Headers $taskHeaders -WebSession $taskSession -TimeoutSec 10|Out-Null}catch{Write-Warning '导入会话退出失败，请等待会话过期。'}}
 }

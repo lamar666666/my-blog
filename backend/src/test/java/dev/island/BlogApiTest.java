@@ -80,4 +80,18 @@ class BlogApiTest {
         var file = new org.springframework.mock.web.MockMultipartFile("file", "broken.webp", "image/webp", "RIFF0000WEBPX".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
         mvc.perform(multipart("/api/admin/images").file(file).with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isBadRequest());
     }
+    @Test void listReportsReadingTimeBasedOnFullArticleContent() throws Exception {
+        var json = new tools.jackson.databind.ObjectMapper();
+        var input = java.util.Map.of("title", "阅读时长测试文章", "slug", "duration-test", "excerpt", "很短的摘要", "content", "正文".repeat(1201), "category", "工程实践", "tags", "", "cover", "", "published", true, "featured", false);
+        var created = mvc.perform(post("/api/admin/articles").with(user("admin").roles("ADMIN")).with(csrf()).contentType("application/json").content(json.writeValueAsString(input)))
+            .andExpect(status().isCreated()).andReturn();
+        long id = json.readTree(created.getResponse().getContentAsString()).get("id").asLong();
+        try {
+            mvc.perform(get("/api/articles/duration-test")).andExpect(status().isOk()).andExpect(jsonPath("$.readingMinutes").value(7));
+            mvc.perform(get("/api/articles").param("q", "阅读时长测试文章"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].readingMinutes").value(7)).andExpect(jsonPath("$.items[0].content").value(""));
+        } finally {
+            mvc.perform(delete("/api/admin/articles/" + id).with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isNoContent());
+        }
+    }
 }
