@@ -4,7 +4,7 @@ import { useRoute } from 'vue-router'
 import { ArrowLeft, ArrowUpRight, Clock3, Link2, Check, Bot } from '@lucide/vue'
 import { request, dateLabel, readingTime } from '../api'
 import type { Article } from '../api'
-import { renderMarkdown } from '../markdown'
+import { renderMarkdown, renderMermaidBlocks } from '../markdown'
 import { useChat } from '../stores/chat'
 import ArticleCard from '../components/ArticleCard.vue'
 import CommentSection from '../components/CommentSection.vue'
@@ -12,7 +12,7 @@ import 'highlight.js/styles/github-dark.css'
 const chat=useChat(),route=useRoute(),article=ref<Article|null>(null),related=ref<Article[]>([]),error=ref(''),loading=ref(true),headings=ref<{id:string;text:string;level:number}[]>([]),body=ref<HTMLElement>(),progress=ref(0),copied=ref(false)
 const html=computed(()=>renderMarkdown(article.value?.content||''))
 let sequence=0
-async function load(){const current=++sequence;loading.value=true;error.value='';try{const value=await request<Article>('/articles/'+encodeURIComponent(String(route.params.slug)));if(current!==sequence)return;article.value=value;document.title=value.title+' · lamar';loading.value=false;await nextTick();headings.value=Array.from(body.value?.querySelectorAll('h2,h3')||[]).map((h,i)=>{h.id='section-'+i;return{id:h.id,text:h.textContent||'',level:Number(h.tagName[1])}});try{related.value=await request<Article[]>('/articles/'+encodeURIComponent(String(route.params.slug))+'/related')}catch{related.value=[]}}catch(e){if(current===sequence)error.value=(e as Error).message}finally{if(current===sequence)loading.value=false}}
+async function load(){const current=++sequence;loading.value=true;error.value='';try{const value=await request<Article>('/articles/'+encodeURIComponent(String(route.params.slug)));if(current!==sequence)return;article.value=value;document.title=value.title+' · lamar';loading.value=false;await nextTick();renderMermaidBlocks(body.value!);headings.value=Array.from(body.value?.querySelectorAll('h2,h3')||[]).map((h,i)=>{h.id='section-'+i;return{id:h.id,text:h.textContent||'',level:Number(h.tagName[1])}});try{related.value=await request<Article[]>('/articles/'+encodeURIComponent(String(route.params.slug))+'/related')}catch{related.value=[]}}catch(e){if(current===sequence)error.value=(e as Error).message}finally{if(current===sequence)loading.value=false}}
 function scroll(){const height=document.documentElement.scrollHeight-window.innerHeight;progress.value=height>0?Math.min(100,window.scrollY/height*100):0}
 async function copy(){try{await navigator.clipboard.writeText(location.href);copied.value=true;setTimeout(()=>copied.value=false,2000)}catch{error.value='复制失败，请从地址栏复制链接'}}
 onMounted(()=>{load();window.addEventListener('scroll',scroll,{passive:true})});watch(()=>route.params.slug,load);onUnmounted(()=>{window.removeEventListener('scroll',scroll);document.title='lamar · 孤岛'})

@@ -34,6 +34,7 @@ public class AiService {
     private static final int ARTICLE_EXCERPT_CHARS = 3000;
 
     private final ArticleMapper mapper;
+    private final dev.island.embedding.RetrievalService retrieval;
     private final ObjectMapper json;
     private final String apiKey;
     private final String baseUrl;
@@ -46,22 +47,28 @@ public class AiService {
 
     private record Window(int count, long since) {}
     public record Result(String reply, List<Related> related) {}
+    public record Prepared(List<Map<String, Object>> payload, List<Related> related) {}
     public record Related(String slug, String title) {}
     public record Usage(int prompt_tokens, int completion_tokens, int total_tokens) {}
     public record Completion(List<Choice> choices, Usage usage) { public record Choice(Message message) { public record Message(String content) {} } }
 
-    public AiService(ArticleMapper mapper, ObjectMapper json,
+    public AiService(ArticleMapper mapper, dev.island.embedding.RetrievalService retrieval, ObjectMapper json,
                      @Value("${app.ai.api-key:}") String apiKey,
                      @Value("${app.ai.base-url:https://api.deepseek.com}") String baseUrl,
                      @Value("${app.ai.model:deepseek-chat}") String model,
                      @Value("${app.ai.max-tokens:600}") int maxTokens) {
-        this.mapper = mapper; this.json = json; this.apiKey = apiKey == null ? "" : apiKey.trim();
+        this.mapper = mapper; this.retrieval = retrieval; this.json = json; this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.baseUrl = baseUrl == null || baseUrl.isBlank() ? "https://api.deepseek.com" : baseUrl.replaceAll("/+$", "");
         this.model = model == null || model.isBlank() ? "deepseek-chat" : model.trim();
         this.maxTokens = Math.max(100, Math.min(2000, maxTokens));
     }
 
     public Result chat(List<Message> messages, String address, String pinnedSlug) {
+        Prepared prepared = prepare(messages, address, pinnedSlug);
+        return new Result(call(prepared.payload(), maxTokens), prepared.related());
+    }
+
+    public Prepared prepare(List<Message> messages, String address, String pinnedSlug) {
         Message last = messages.get(messages.size() - 1);
         if (!"user".equals(last.role())) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "最后一条消息必须来自用户");
         if (last.content().length() > MAX_LAST_MESSAGE) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "单条问题不能超过 " + MAX_LAST_MESSAGE + " 字");
@@ -71,17 +78,56 @@ public class AiService {
         if (apiKey.isBlank()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "AI 助手还没接入模型服务，站长正在配置中");
 
         List<Article> articles = mapper.selectList(new QueryWrapper<Article>().eq("published", true).orderByDesc("published_at"));
-        List<Map.Entry<Article, Integer>> ranking = TextMatch.ranked(articles, last.content());
+        List<Map.Entry<Article, Integer>> ranking = retrieval.rank(last.content(), articles);
+        if (ranking.isEmpty()) ranking = TextMatch.ranked(articles, last.content());
         List<Article> matched = new ArrayList<>(ranking.stream().filter(e -> e.getValue() > 0).limit(2).map(Map.Entry::getKey).toList());
         if (pinnedSlug != null && !pinnedSlug.isBlank()) {
             Article pinned = articles.stream().filter(a -> pinnedSlug.equals(a.slug)).findFirst().orElse(null);
             if (pinned != null && !matched.contains(pinned)) matched.add(0, pinned);
             if (matched.size() > 2) matched = matched.subList(0, 2);
         }
-        String reply = ask(systemPrompt(articles, matched, pinnedSlug), messages);
-        List<Related> related = ranking.stream().filter(e -> e.getValue() > 0).limit(3)
+        List<Map<String, Object>> payload = new ArrayList<>();
+        payload.add(Map.of("role", "system", "content", systemPrompt(articles, matched, pinnedSlug)));
+        for (Message m : messages) payload.add(Map.of("role", m.role(), "content", m.content()));
+        return new Prepared(payload, related(ranking));
+    }
+
+    private static List<Related> related(List<Map.Entry<Article, Integer>> ranking) {
+        return ranking.stream().filter(e -> e.getValue() > 0).limit(3)
                 .map(e -> new Related(e.getKey().slug, e.getKey().title)).toList();
-        return new Result(reply, related);
+    }
+
+    public void streamChat(Prepared prepared, java.util.function.Consumer<String> onDelta) {
+        try {
+            String body = json.writeValueAsString(Map.of("model", model, "max_tokens", maxTokens, "temperature", 0.4,
+                "thinking", Map.of("type", "disabled"), "stream", true, "messages", prepared.payload()));
+            HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + "/chat/completions"))
+                .timeout(Duration.ofSeconds(90))
+                .header("Authorization", "Bearer " + apiKey)
+                .header("Content-Type", "application/json")
+                .header("Accept", "text/event-stream")
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build();
+            HttpResponse<java.io.InputStream> response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            if (response.statusCode() == 401 || response.statusCode() == 403) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 服务密钥配置有误，请联系站长");
+            if (response.statusCode() == 429) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "AI 服务繁忙，请稍后再试");
+            if (response.statusCode() != 200) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 服务暂时不可用，请稍后再试");
+            try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(response.body(), java.nio.charset.StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (!line.startsWith("data:")) continue;
+                    String data = line.substring(5).trim();
+                    if (data.isEmpty() || "[DONE]".equals(data)) continue;
+                    tools.jackson.databind.JsonNode node = json.readTree(data);
+                    tools.jackson.databind.JsonNode delta = node.path("choices").path(0).path("delta").path("content");
+                    if (delta.isTextual() && !delta.asText().isEmpty()) onDelta.accept(delta.asText());
+                }
+            }
+        } catch (ResponseStatusException e) { throw e; }
+        catch (Exception e) {
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+            log.warn("ai stream failed: {}", e.toString());
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 服务暂时不可用，请稍后再试");
+        }
     }
 
     private void rateLimit(String address) {
@@ -174,13 +220,6 @@ public class AiService {
                 Map.of("role", "user", "content", text.length() > 1000 ? text.substring(0, 1000) : text)), 10);
             return verdict == null || !verdict.toUpperCase().contains("YES");
         } catch (RuntimeException e) { log.warn("ai moderate failed, allow: {}", e.toString()); return true; }
-    }
-
-    private String ask(String system, List<Message> history) {
-        List<Map<String, Object>> payload = new ArrayList<>();
-        payload.add(Map.of("role", "system", "content", system));
-        for (Message m : history) payload.add(Map.of("role", m.role(), "content", m.content()));
-        return call(payload, maxTokens);
     }
 
     private String call(List<Map<String, Object>> payload, int maxTokens) {

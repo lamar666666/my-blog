@@ -1,0 +1,65 @@
+name: build-test-deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21', cache: maven }
+      - name: backend tests
+        working-directory: backend
+        run: mvn -B test
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21', cache: maven }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm, cache-dependency-path: frontend/package-lock.json }
+
+      - name: build backend jar
+        working-directory: backend
+        run: mvn -B -q -DskipTests package
+
+      - name: build frontend
+        working-directory: frontend
+        run: npm ci && npm run build
+
+      - name: sync artifacts to server
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          source: "backend/target/island-blog-0.0.1-SNAPSHOT.jar,backend/Dockerfile,frontend/dist/*,deploy/*"
+          target: "/tmp/my-blog-release"
+          strip_components: 0
+          overwrite: true
+
+      - name: deploy on server
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: |
+            set -e
+            mkdir -p /data/my-blog/app/backend/target /data/my-blog/app/frontend/dist /data/my-blog/deploy
+            cp /tmp/my-blog-release/backend/target/island-blog-0.0.1-SNAPSHOT.jar /data/my-blog/app/backend/target/
+            cp /tmp/my-blog-release/backend/Dockerfile /data/my-blog/app/backend/
+            cp -r /tmp/my-blog-release/frontend/dist/. /data/my-blog/app/frontend/dist/
+            cp /tmp/my-blog-release/deploy/docker-compose.yml /tmp/my-blog-release/deploy/nginx.conf /data/my-blog/deploy/ 2>/dev/null || true
+            find /data/my-blog/app/frontend/dist/assets -type f -mtime +7 -delete
+            cd /data/my-blog/deploy
+            docker compose build backend && docker compose up -d backend
+            docker exec myblog-frontend nginx -s reload
+            rm -rf /tmp/my-blog-release

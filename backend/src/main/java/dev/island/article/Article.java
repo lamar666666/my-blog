@@ -25,4 +25,6 @@ public class Article {
     public Integer readingMinutes;
     @TableField(exist = false)
     public Long views;
+    @TableField(exist = false)
+    public String snippet;
 }

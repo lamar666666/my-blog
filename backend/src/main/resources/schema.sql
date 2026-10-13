@@ -29,3 +29,11 @@ CREATE TABLE IF NOT EXISTS article_comment (
   INDEX idx_article (article_id),
   INDEX idx_parent (parent_id)
 );
+CREATE TABLE IF NOT EXISTS article_embedding (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  article_id BIGINT NOT NULL,
+  chunk_index INT NOT NULL,
+  chunk_text TEXT NOT NULL,
+  vector MEDIUMTEXT NOT NULL,
+  UNIQUE KEY uk_chunk (article_id, chunk_index)
+);

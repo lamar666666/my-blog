@@ -6,6 +6,7 @@ import dev.island.stats.StatsService;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -23,10 +24,11 @@ public class ArticleService {
     private final boolean cacheEnabled;
     private final StatsService stats;
     private final ArticleSummaryService summaries;
+    private final dev.island.embedding.RetrievalService retrieval;
     public ArticleService(ArticleMapper mapper, StringRedisTemplate redis, ObjectMapper json, @Value("${app.cache-enabled}") boolean cacheEnabled,
-                          StatsService stats, @Lazy ArticleSummaryService summaries) {
+                          StatsService stats, @Lazy ArticleSummaryService summaries, dev.island.embedding.RetrievalService retrieval) {
         this.mapper = mapper; this.redis = redis; this.json = json; this.cacheEnabled = cacheEnabled;
-        this.stats = stats; this.summaries = summaries;
+        this.stats = stats; this.summaries = summaries; this.retrieval = retrieval;
     }
     public record ArticlePage(List<Article> items, long total, int page, int size) {}
     public ArticlePage list(String query, String category, int page, int size, boolean admin, boolean featured) {
@@ -34,16 +36,17 @@ public class ArticleService {
         QueryWrapper<Article> filter = new QueryWrapper<>();
         if (!admin) filter.eq("published", true);
         if (featured) filter.eq("featured", true);
-        if (query != null && !query.isBlank()) {
-            String term = query.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-            filter.and(q -> q.like("title", term).or().like("excerpt", term).or().like("tags", term));
+        String term = query == null ? "" : query.trim();
+        if (!term.isBlank()) {
+            String escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+            filter.and(q -> q.like("title", escaped).or().like("excerpt", escaped).or().like("tags", escaped).or().like("content", escaped));
         }
         if (category != null && !category.isBlank()) filter.eq("category", category);
         long total = mapper.selectCount(filter);
         filter.orderByDesc("published_at").orderByDesc("id");
         filter.last("LIMIT " + size + " OFFSET " + (long)(page - 1) * size);
         List<Article> items = mapper.selectList(filter);
-        items.forEach(a -> { a.readingMinutes = readingMinutes(a); a.content = ""; });
+        items.forEach(a -> { a.readingMinutes = readingMinutes(a); if (!term.isBlank()) a.snippet = snippet(a, term); a.content = ""; });
         return new ArticlePage(items, total, page, size);
     }
     public Article publicArticle(String slug) {
@@ -75,7 +78,9 @@ public class ArticleService {
         if (source == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "文章不存在或尚未发布");
         List<Article> published = mapper.selectList(new QueryWrapper<Article>().eq("published", true).orderByDesc("published_at"));
         String query = source.title + " " + source.tags + " " + source.category + " " + source.excerpt;
-        return TextMatch.ranked(published, query).stream()
+        List<Map.Entry<Article, Integer>> ranked = retrieval.rank(query, published);
+        if (ranked.isEmpty()) ranked = TextMatch.ranked(published, query);
+        return ranked.stream()
             .filter(e -> e.getValue() > 0 && !e.getKey().id.equals(source.id))
             .limit(3)
             .map(e -> {
@@ -110,10 +115,18 @@ public class ArticleService {
         invalidate(oldSlug); invalidate(a.slug);
         if (Boolean.TRUE.equals(a.published) && (a.aiSummary == null || a.aiSummary.isBlank() || !a.content.equals(oldContent)))
             summaries.generate(a.id);
+        retrieval.reindex(a.id);
         return a;
     }
     @Transactional
-    public void delete(long id) { Article a = find(id); mapper.deleteById(id); invalidate(a.slug); }
+    public void delete(long id) { Article a = find(id); mapper.deleteById(id); invalidate(a.slug); retrieval.remove(id); }
+    private String snippet(Article a, String term) {
+        String content = a.content == null ? "" : a.content.replaceAll("[#>*`\\[\\]()!-]", " ").replaceAll("\\s+", " ").trim();
+        int at = content.toLowerCase().indexOf(term.toLowerCase());
+        if (at < 0) return null;
+        int start = Math.max(0, at - 30), end = Math.min(content.length(), at + term.length() + 50);
+        return (start > 0 ? "…" : "") + content.substring(start, end) + (end < content.length() ? "…" : "");
+    }
     private int readingMinutes(Article article) {
         return Math.max(2, (int)Math.ceil((article.content == null ? 0 : article.content.length()) / 400.0));
     }

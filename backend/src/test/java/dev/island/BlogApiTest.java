@@ -102,4 +102,19 @@ class BlogApiTest {
             mvc.perform(delete("/api/admin/articles/" + id).with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isNoContent());
         }
     }
+    @Test void fullTextSearchReturnsContentSnippet() throws Exception {
+        var json = new tools.jackson.databind.ObjectMapper();
+        var input = java.util.Map.of("title", "普通标题", "slug", "fulltext-test", "excerpt", "普通摘要", "content", "这里讲一些实现细节，关键词 uniquezebra 出现在正文深处，标题和摘要都不含它。", "category", "工程实践", "tags", "", "cover", "", "published", true, "featured", false);
+        var created = mvc.perform(post("/api/admin/articles").with(user("admin").roles("ADMIN")).with(csrf()).contentType("application/json").content(json.writeValueAsString(input)))
+            .andExpect(status().isCreated()).andReturn();
+        long id = json.readTree(created.getResponse().getContentAsString()).get("id").asLong();
+        try {
+            mvc.perform(get("/api/articles").param("q", "uniquezebra"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].snippet").value(org.hamcrest.Matchers.containsString("uniquezebra")));
+        } finally {
+            mvc.perform(delete("/api/admin/articles/" + id).with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isNoContent());
+        }
+    }
 }

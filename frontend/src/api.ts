@@ -1,4 +1,4 @@
-export interface Article { id:number; title:string; slug:string; excerpt:string; aiSummary?:string; content:string; category:string; tags:string; cover:string; published:boolean; featured:boolean; createdAt:string; updatedAt:string; publishedAt:string|null; readingMinutes?:number; views?:number }
+export interface Article { id:number; title:string; slug:string; excerpt:string; aiSummary?:string; content:string; category:string; tags:string; cover:string; published:boolean; featured:boolean; createdAt:string; updatedAt:string; publishedAt:string|null; readingMinutes?:number; views?:number; snippet?:string|null }
 export interface StatsPoint { date:string; pv:number; uv:number }
 export interface StatsTop { slug:string; title:string; views:number }
 export interface Stats { todayPv:number; todayUv:number; daily:StatsPoint[]; top:StatsTop[] }
@@ -20,6 +20,19 @@ export async function request<T>(path:string, options:RequestInit = {}):Promise<
   }
   if(response.status === 204) { if(path.includes('logout')) csrf=null; return undefined as T }
   return response.json()
+}
+export async function postStream(path:string, body:unknown):Promise<ReadableStream<Uint8Array>> {
+  if (!csrf) { const res = await fetch('/api/auth/csrf', {credentials:'same-origin'}); if(!res.ok) throw new Error('无法获取安全令牌'); csrf = await res.json() }
+  const headers = new Headers({'Content-Type':'application/json'})
+  if (csrf) headers.set(csrf.headerName, csrf.token)
+  const response = await fetch('/api' + path, {method:'POST', headers, body:JSON.stringify(body), credentials:'same-origin'})
+  if (!response.ok) {
+    if(response.status === 403) csrf = null
+    const data = await response.json().catch(() => ({}))
+    throw new Error(data.message || `请求失败（${response.status}）`)
+  }
+  if(!response.body) throw new Error('服务不支持流式响应')
+  return response.body
 }
 export function track(path:string) {
   request('/track',{method:'POST',body:JSON.stringify({path})}).catch(()=>{})

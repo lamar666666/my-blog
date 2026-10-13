@@ -2,7 +2,7 @@
 import { ref, nextTick, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Bot, X, SendHorizonal, LoaderCircle, Trash2, BookOpen } from '@lucide/vue'
-import { request } from '../api'
+import { postStream } from '../api'
 import { renderMarkdown } from '../markdown'
 import { useChat } from '../stores/chat'
 interface Related { slug:string; title:string }
@@ -13,16 +13,38 @@ const pending = ref(false), input = ref('')
 const greeting: Msg = {role:'assistant',text:'你好，我是孤岛的站内助手。可以问我关于本站文章、全栈开发或 AI 应用的问题。'}
 const msgs = ref<Msg[]>([{...greeting}])
 const list = ref<HTMLElement>()
-interface ChatResponse { reply:string; related:Related[] }
+async function scrollDown(){await nextTick();list.value?.scrollTo({top:list.value.scrollHeight})}
 async function send() {
   const text = input.value.trim()
   if (!text || pending.value) return
   msgs.value.push({role:'user',text}); input.value=''; pending.value=true
+  const reply:Msg={role:'assistant',text:''}
   try {
     const history = msgs.value.slice(-10).map(m => ({role:m.role,content:m.text}))
-    const res = await request<ChatResponse>('/ai/chat',{method:'POST',body:JSON.stringify({messages:history,article:chat.article||undefined})})
-    msgs.value.push({role:'assistant',text:res.reply,related:res.related})
-  } catch (e) { msgs.value.push({role:'assistant',text:(e as Error).message}) }
+    const stream = await postStream('/ai/chat/stream',{messages:history,article:chat.article||undefined})
+    msgs.value.push(reply)
+    const reader=stream.getReader(),decoder=new TextDecoder()
+    let buffer='',event=''
+    while(true){
+      const {done,value}=await reader.read();if(done)break
+      buffer+=decoder.decode(value,{stream:true})
+      let cut
+      while((cut=buffer.indexOf('\n\n'))>=0){
+        const block=buffer.slice(0,cut);buffer=buffer.slice(cut+2)
+        const dataLines:string[]=[]
+        for(const line of block.split('\n')){
+          if(line.startsWith('event:'))event=line.slice(6).trim()
+          else if(line.startsWith('data:'))dataLines.push(line.slice(5))
+        }
+        const data=dataLines.join('\n')
+        if(event==='meta'){try{reply.related=JSON.parse(data)}catch{}}
+        else if(event==='error'){reply.text=data||'AI 服务暂时不可用'}
+        else if(event!=='done'&&data){reply.text+=data;scrollDown()}
+        event=''
+      }
+    }
+    if(!reply.text)reply.text='这次没想好怎么回答，换个问法试试。'
+  } catch (e) { reply.text=(e as Error).message; if(!msgs.value.includes(reply))msgs.value.push(reply) }
   finally { pending.value=false }
 }
 function reset() { msgs.value=[{...greeting}]; chat.clearArticle() }
@@ -45,7 +67,7 @@ watch(() => chat.article, slug => { if (slug) msgs.value.push({role:'assistant',
               <RouterLink v-for="r in m.related" :key="r.slug" :to="'/articles/'+r.slug" @click="chat.open=false">{{ r.title }}</RouterLink>
             </div>
           </div>
-          <div v-if="pending" class="ai-msg assistant"><p class="ai-typing"><LoaderCircle :size="15" class="spin"/>思考中</p></div>
+          <div v-if="pending&&!msgs[msgs.length-1]?.text" class="ai-msg assistant"><p class="ai-typing"><LoaderCircle :size="15" class="spin"/>思考中</p></div>
         </div>
         <form class="ai-input" @submit.prevent="send">
           <textarea v-model="input" rows="1" maxlength="500" :placeholder="chat.article?'问这篇或问点别的':'输入问题，回车发送'" :disabled="pending" @keydown.enter.exact.prevent="send" @input="grow"></textarea>

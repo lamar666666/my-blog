@@ -18,7 +18,7 @@ import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 public class SecurityConfig {
     @Bean PasswordEncoder passwordEncoder() { return new BCryptPasswordEncoder(); }
     @Bean UserDetailsService users(PasswordEncoder encoder, @Value("${app.admin.username}") String username, @Value("${app.admin.password}") String password) {
-        if (password.length() < 12) throw new IllegalArgumentException("管理员密码至少 12 位");
+        if (password.length() < 8) throw new IllegalArgumentException("管理员密码至少 8 位");
         return new InMemoryUserDetailsManager(User.withUsername(username).password(encoder.encode(password)).roles("ADMIN").build());
     }
     @Bean HttpSessionSecurityContextRepository contextRepository() { return new HttpSessionSecurityContextRepository(); }
@@ -26,7 +26,7 @@ public class SecurityConfig {
         return http.authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/**").permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/ai/chat", "/api/track", "/api/articles/*/comments").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/ai/chat", "/api/ai/chat/stream", "/api/track", "/api/articles/*/comments").permitAll()
                 .requestMatchers("/api/auth/login", "/api/auth/logout", "/error").permitAll()
                 .anyRequest().denyAll())
             .csrf(csrf -> csrf.csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))

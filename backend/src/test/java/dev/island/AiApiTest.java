@@ -40,6 +40,14 @@ public class AiApiTest {
             .andExpect(status().isServiceUnavailable())
             .andExpect(jsonPath("$.message").value("AI 助手还没接入模型服务，站长正在配置中"));
     }
+    @Test void streamValidatesSameAsChat() throws Exception {
+        mvc.perform(post("/api/ai/chat/stream").contentType("application/json").content(body("你好")))
+            .andExpect(status().isForbidden());
+        mvc.perform(post("/api/ai/chat/stream").with(csrf()).with(ip("10.24.0.1")).contentType("application/json").content("{\"messages\":[]}"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/ai/chat/stream").with(csrf()).with(ip("10.24.0.1")).contentType("application/json").content(body("这个博客用什么技术栈")))
+            .andExpect(status().isServiceUnavailable());
+    }
     @Test void chatRateLimitsPerIp() throws Exception {
         for (int i = 0; i < 10; i++)
             mvc.perform(post("/api/ai/chat").with(csrf()).with(ip("10.23.0.1")).contentType("application/json").content(body("测试限流")));

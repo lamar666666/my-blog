@@ -75,6 +75,10 @@ services:
       AI_API_KEY: ${AI_API_KEY:-}
       AI_BASE_URL: ${AI_BASE_URL:-https://api.deepseek.com}
       AI_MODEL: ${AI_MODEL:-deepseek-chat}
+      EMBED_API_KEY: ${EMBED_API_KEY:-${AI_API_KEY:-}}
+      EMBED_BASE_URL: ${EMBED_BASE_URL:-${AI_BASE_URL:-https://api.deepseek.com}}
+      EMBED_MODEL: ${EMBED_MODEL:-embedding-3}
+      NOTIFY_WEBHOOK_URL: ${NOTIFY_WEBHOOK_URL:-}
     depends_on:
       mysql:
         condition: service_healthy
@@ -92,6 +96,7 @@ services:
       - /data/my-blog/app/frontend/dist:/usr/share/nginx/html:ro
       - /data/my-blog/app/games/duck:/usr/share/nginx/html/games/duck:ro
       - /data/my-blog/app/games/garden:/usr/share/nginx/html/games/garden:ro
+      - /data/my-blog/app/tools:/usr/share/nginx/html/tools:ro
       - /data/my-blog/deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - /data/my-blog/data/certbot/webroot:/var/www/certbot:ro
       - /data/my-blog/data/certbot/conf:/etc/letsencrypt:ro
