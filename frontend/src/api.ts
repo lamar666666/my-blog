@@ -3,6 +3,7 @@ export interface StatsPoint { date:string; pv:number; uv:number }
 export interface StatsTop { slug:string; title:string; views:number }
 export interface Stats { todayPv:number; todayUv:number; daily:StatsPoint[]; top:StatsTop[] }
 export interface ArticlePage { items:Article[]; total:number; page:number; size:number }
+export interface ArticleComment { id:number; articleId:number; parentId:number|null; nickname:string; content:string; createdAt:string; parentNickname?:string; articleTitle?:string; replies?:ArticleComment[] }
 let csrf: {token:string; headerName:string}|null = null
 export async function request<T>(path:string, options:RequestInit = {}):Promise<T> {
   const headers = new Headers(options.headers)

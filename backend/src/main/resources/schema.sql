@@ -18,3 +18,14 @@ CREATE TABLE IF NOT EXISTS app_metadata (
   setting_key VARCHAR(100) PRIMARY KEY,
   setting_value VARCHAR(100) NOT NULL
 );
+CREATE TABLE IF NOT EXISTS article_comment (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  article_id BIGINT NOT NULL,
+  parent_id BIGINT NULL,
+  nickname VARCHAR(30) NOT NULL,
+  content VARCHAR(500) NOT NULL,
+  ip_hash VARCHAR(64) NOT NULL DEFAULT '',
+  created_at TIMESTAMP(6) NOT NULL,
+  INDEX idx_article (article_id),
+  INDEX idx_parent (parent_id)
+);
