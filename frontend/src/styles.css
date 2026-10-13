@@ -21,3 +21,30 @@
 .reading-layout { margin-top: 32px; }
 @media (max-width:800px) { .detail-cover { height: 160px; } }
 @media (max-width:560px) { .detail-cover { height: 130px; } .reading-layout { margin-top: 24px; } }
+
+/* AI chat widget */
+.ai-chat{position:fixed;right:26px;bottom:26px;z-index:90;display:flex;flex-direction:column;align-items:flex-end;gap:14px}
+.ai-fab{width:52px;height:52px;border-radius:50%;border:0;background:var(--lime);color:#253319;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 26px #7a9a2840;transition:transform .2s}
+.ai-fab:hover{transform:translateY(-3px)}
+.ai-panel{width:340px;max-width:calc(100vw - 40px);display:flex;flex-direction:column;overflow:hidden}
+.ai-panel header{padding:15px 18px;border-bottom:1px solid var(--line)}
+.ai-panel h3{font-family:var(--serif);font-size:17px;font-weight:600;margin:0 0 2px}
+.ai-panel .muted{font-size:10px;margin:0}
+.ai-msgs{max-height:330px;min-height:140px;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+.ai-msg{max-width:86%;font-size:12px;line-height:1.8}
+.ai-msg p{margin:0;padding:9px 13px;border-radius:11px;white-space:pre-wrap;word-break:break-word}
+.ai-msg.user{align-self:flex-end}
+.ai-msg.user p{background:var(--lime);color:#253319;border-bottom-right-radius:4px}
+.ai-msg.assistant{align-self:flex-start}
+.ai-msg.assistant p{background:var(--subtle);border-bottom-left-radius:4px}
+.ai-typing{display:inline-flex;align-items:center;gap:7px;color:var(--muted)}
+.spin{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ai-related{display:flex;flex-direction:column;gap:5px;margin:8px 4px 0}
+.ai-related a{font-size:11px;color:var(--green);display:flex;gap:5px;align-items:baseline}
+.ai-related a:before{content:'›';flex-shrink:0}
+.ai-input{display:flex;align-items:center;gap:8px;padding:11px 13px;border-top:1px solid var(--line)}
+.ai-input input{flex:1;min-width:0;font-size:12px;padding:9px 12px}
+.chat-enter-active,.chat-leave-active{transition:opacity .2s,transform .25s}
+.chat-enter-from,.chat-leave-to{opacity:0;transform:translateY(14px) scale(.97)}
+@media(max-width:560px){.ai-chat{right:16px;bottom:16px}.ai-panel{width:calc(100vw - 32px)}.ai-fab{width:48px;height:48px}}

@@ -1,11 +1,21 @@
-[
+﻿[
+  {
+    "slug": "building-ai-assistant",
+    "title": "给博客接一个 AI 助手：接口、限流与上下文",
+    "excerpt": "说明站内 AI 问答的接口设计、文章上下文注入、限流与安全边界，以及为什么没上向量库。",
+    "category": "工程实践",
+    "tags": "AI 应用,Spring Boot,LLM",
+    "cover": "/images/covers/ai-chat-feature.jpg",
+    "featured": true,
+    "file": "ai-chat-feature.md"
+  },
   {
     "slug": "reading-docker-compose-production",
     "title": "Docker Compose 部署：构建、更新与备份",
     "excerpt": "说明 Nginx、后端与数据库的连接，列出单机部署、资源限制和回滚步骤。",
     "category": "部署运维",
     "tags": "Docker,Compose,部署",
-    "cover": "/images/covers/docker-compose-production.png",
+    "cover": "/images/covers/docker-compose-production.jpg",
     "featured": false,
     "file": "docker-compose-production.md"
   },
@@ -15,7 +25,7 @@
     "excerpt": "解释执行计划字段，比较联合索引与游标分页，说明包含匹配的限制。",
     "category": "数据库",
     "tags": "MySQL,SQL,性能优化",
-    "cover": "/images/covers/mysql-explain.png",
+    "cover": "/images/covers/mysql-explain.jpg",
     "featured": false,
     "file": "mysql-explain.md"
   },
@@ -25,7 +35,7 @@
     "excerpt": "比较常用淘汰策略，观察内存及命中指标，说明共享实例和故障回退的边界。",
     "category": "数据库",
     "tags": "Redis,缓存,内存",
-    "cover": "/images/covers/redis-eviction.png",
+    "cover": "/images/covers/redis-eviction.jpg",
     "featured": false,
     "file": "redis-eviction.md"
   },
@@ -35,7 +45,7 @@
     "excerpt": "用正确的 AND/OR 分组隔离草稿，限制分页输入，并区分条件值与 SQL 结构。",
     "category": "后端开发",
     "tags": "Java,MyBatis-Plus,SQL",
-    "cover": "/images/covers/mybatis-plus-wrapper.png",
+    "cover": "/images/covers/mybatis-plus-wrapper.jpg",
     "featured": false,
     "file": "mybatis-plus-wrapper.md"
   },
@@ -45,7 +55,7 @@
     "excerpt": "会话 Cookie 与安全令牌的作用、客户端实现、负向测试及代理配置排查。",
     "category": "后端开发",
     "tags": "Spring Security,CSRF,安全",
-    "cover": "/images/covers/spring-csrf.png",
+    "cover": "/images/covers/spring-csrf.jpg",
     "featured": false,
     "file": "spring-csrf.md"
   },
@@ -55,7 +65,7 @@
     "excerpt": "定义公开和后台接口，处理草稿隔离、输入 DTO、slug 冲突和错误响应。",
     "category": "后端开发",
     "tags": "Java,Spring Boot,REST",
-    "cover": "/images/covers/spring-rest.png",
+    "cover": "/images/covers/spring-rest.jpg",
     "featured": false,
     "file": "spring-rest.md"
   },
@@ -65,7 +75,7 @@
     "excerpt": "说明普通对象解构的限制，区分派生状态与副作用，并实现延迟草稿保存。",
     "category": "前端开发",
     "tags": "Vue,响应式,TypeScript",
-    "cover": "/images/covers/vue-reactivity.png",
+    "cover": "/images/covers/vue-reactivity.jpg",
     "featured": false,
     "file": "vue-reactivity.md"
   },
@@ -75,8 +85,8 @@
     "excerpt": "定位首屏与交互瓶颈，处理路由依赖、封面尺寸和过期搜索响应。",
     "category": "前端开发",
     "tags": "Vue,Vite,性能优化",
-    "cover": "/images/covers/vue-performance.png",
-    "featured": true,
+    "cover": "/images/covers/vue-performance.jpg",
+    "featured": false,
     "file": "vue-performance.md"
   },
   {

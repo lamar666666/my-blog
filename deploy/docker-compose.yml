@@ -72,6 +72,9 @@ services:
       REDIS_PORT: "6379"
       MINIO_ENDPOINT: http://minio:9000
       COOKIE_SECURE: "false"
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_BASE_URL: ${AI_BASE_URL:-https://api.deepseek.com}
+      AI_MODEL: ${AI_MODEL:-deepseek-chat}
     depends_on:
       mysql:
         condition: service_healthy
