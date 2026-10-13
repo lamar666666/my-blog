@@ -1,82 +1,112 @@
-﻿[
+[
   {
     "slug": "reading-docker-compose-production",
-    "title": "从本地到云端：Docker Compose 上线前该调整什么",
-    "excerpt": "Docker 单机生产部署实战：开发环境能启动，不代表配置已适合上线。一起检查镜像、端口、环境变量和更新流程。",
+    "title": "Docker Compose 部署：构建、更新与备份",
+    "excerpt": "说明 Nginx、后端与数据库的连接，列出单机部署、资源限制和回滚步骤。",
     "category": "部署运维",
-    "tags": "Docker,Compose,部署,实战笔记",
+    "tags": "Docker,Compose,部署",
     "cover": "/images/covers/docker-compose-production.png",
     "featured": false,
     "file": "docker-compose-production.md"
   },
   {
     "slug": "reading-mysql-explain",
-    "title": "慢查询先别急着加索引：读懂 MySQL EXPLAIN",
-    "excerpt": "MySQL 执行计划优化实战：先理解数据库怎样访问表、选择索引和连接数据，再决定优化方向。",
+    "title": "MySQL EXPLAIN：执行计划、联合索引与深分页",
+    "excerpt": "解释执行计划字段，比较联合索引与游标分页，说明包含匹配的限制。",
     "category": "数据库",
-    "tags": "MySQL,SQL,性能优化,实战笔记",
+    "tags": "MySQL,SQL,性能优化",
     "cover": "/images/covers/mysql-explain.png",
     "featured": false,
     "file": "mysql-explain.md"
   },
   {
     "slug": "reading-redis-eviction",
-    "title": "Redis 内存用满以后：缓存淘汰策略怎么选",
-    "excerpt": "Redis 缓存容量管理实战：内存限制、过期时间与淘汰不是同一件事，缓存需要明确容量和重建边界。",
+    "title": "Redis 内存淘汰：TTL、策略与容量限制",
+    "excerpt": "比较常用淘汰策略，观察内存及命中指标，说明共享实例和故障回退的边界。",
     "category": "数据库",
-    "tags": "Redis,缓存,内存,实战笔记",
+    "tags": "Redis,缓存,内存",
     "cover": "/images/covers/redis-eviction.png",
     "featured": false,
     "file": "redis-eviction.md"
   },
   {
     "slug": "reading-mybatis-plus-wrapper",
-    "title": "把查询写清楚：MyBatis-Plus Wrapper 的使用边界",
-    "excerpt": "MyBatis-Plus 条件查询实战：用结构化条件表达查询，把字段和排序规则留在后端，避免动态拼接 SQL。",
+    "title": "MyBatis-Plus 条件查询：分组、分页与注入风险",
+    "excerpt": "用正确的 AND/OR 分组隔离草稿，限制分页输入，并区分条件值与 SQL 结构。",
     "category": "后端开发",
-    "tags": "Java,MyBatis-Plus,SQL,实战笔记",
+    "tags": "Java,MyBatis-Plus,SQL",
     "cover": "/images/covers/mybatis-plus-wrapper.png",
     "featured": false,
     "file": "mybatis-plus-wrapper.md"
   },
   {
     "slug": "reading-spring-csrf",
-    "title": "已经登录，为什么还需要 CSRF 防护",
-    "excerpt": "Spring Security CSRF 防护实战：Cookie 能证明会话，却不能单独证明一次写入请求来自可信页面。",
+    "title": "Spring Security CSRF：请求流程与 403 排查",
+    "excerpt": "会话 Cookie 与安全令牌的作用、客户端实现、负向测试及代理配置排查。",
     "category": "后端开发",
-    "tags": "Spring Security,CSRF,安全,实战笔记",
+    "tags": "Spring Security,CSRF,安全",
     "cover": "/images/covers/spring-csrf.png",
     "featured": false,
     "file": "spring-csrf.md"
   },
   {
     "slug": "reading-spring-rest",
-    "title": "从一个接口开始：Spring REST 服务的清晰边界",
-    "excerpt": "Spring REST 接口实战：理解控制器、请求参数和 JSON 响应，再为实际业务补上校验、权限与错误处理。",
+    "title": "Spring Boot 文章接口：权限、校验与状态码",
+    "excerpt": "定义公开和后台接口，处理草稿隔离、输入 DTO、slug 冲突和错误响应。",
     "category": "后端开发",
-    "tags": "Java,Spring Boot,REST,实战笔记",
+    "tags": "Java,Spring Boot,REST",
     "cover": "/images/covers/spring-rest.png",
     "featured": false,
     "file": "spring-rest.md"
   },
   {
     "slug": "reading-vue-reactivity",
-    "title": "响应式不是魔法：Vue 中的数据为什么会更新",
-    "excerpt": "Vue 响应式原理实战：理解依赖追踪与代理访问，以及普通 reactive 对象的基础类型属性在解构时发生了什么。",
+    "title": "Vue 响应式：解构、computed 与 watch",
+    "excerpt": "说明普通对象解构的限制，区分派生状态与副作用，并实现延迟草稿保存。",
     "category": "前端开发",
-    "tags": "Vue,响应式,TypeScript,实战笔记",
+    "tags": "Vue,响应式,TypeScript",
     "cover": "/images/covers/vue-reactivity.png",
     "featured": false,
     "file": "vue-reactivity.md"
   },
   {
     "slug": "reading-vue-performance",
-    "title": "让 Vue 页面更快：先测量，再优化",
-    "excerpt": "Vue 性能优化实战：区分首屏加载与交互更新，用路由懒加载、按需依赖和稳定的数据传递改善体验。",
+    "title": "Vue 性能优化：懒加载、图片与请求竞争",
+    "excerpt": "定位首屏与交互瓶颈，处理路由依赖、封面尺寸和过期搜索响应。",
     "category": "前端开发",
-    "tags": "Vue,Vite,性能优化,实战笔记",
+    "tags": "Vue,Vite,性能优化",
     "cover": "/images/covers/vue-performance.png",
     "featured": true,
     "file": "vue-performance.md"
+  },
+  {
+    "slug": "building-my-island",
+    "title": "博客架构：Vue、Spring Boot 与 Docker",
+    "excerpt": "说明文章、权限、Markdown、图片存储的实现及当前性能限制。",
+    "category": "工程实践",
+    "tags": "Spring Boot,Vue,MyBatis-Plus",
+    "cover": "/images/mountains.jpg",
+    "featured": false,
+    "file": "blog-architecture.md"
+  },
+  {
+    "slug": "vue-small-details",
+    "title": "Vue 组件设计：Props、事件与状态归属",
+    "excerpt": "按职责拆分卡片、列表和编辑器，处理状态同步、请求和组件清理。",
+    "category": "前端开发",
+    "tags": "Vue,TypeScript",
+    "cover": "/images/glass.svg",
+    "featured": false,
+    "file": "vue-components.md"
+  },
+  {
+    "slug": "redis-cache-design",
+    "title": "Redis 缓存一致性：失效、版本与回退",
+    "excerpt": "分析旁路缓存的并发问题，以及本项目发布状态校验和正文查询的限制。",
+    "category": "工程实践",
+    "tags": "Redis,后端",
+    "cover": "/images/island-night.png",
+    "featured": false,
+    "file": "redis-cache-consistency.md"
   }
 ]

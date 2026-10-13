@@ -48,11 +48,11 @@ pwsh -File scripts/stop.ps1
 
 ## 技术阅读内容
 
-`content/curated` 保存 8 篇参考官方文档编写的技术实战笔记，涵盖 Vue、Spring、MyBatis-Plus、MySQL、Redis 和 Docker。正文约 2,300–3,100 字符，每篇有独立封面、来源链接、操作案例、代码和排查步骤。
+`content/curated` 保存 11 篇技术文章，涵盖 Vue、Spring、MyBatis-Plus、MySQL、Redis、Docker 和本项目架构。按结论、实现、注意点与参考资料组织；编辑标准见 `content/STYLE.md`。
 
 当前本地博客已导入。迁移到新的数据库后，运行 `pwsh -File scripts/import-articles.ps1` 可重新发布；相同 slug 会跳过，不覆盖已有文章。远程导入的参数与凭据用法见 `content/curated/README.md`。
 
-更新已存在的这 8 篇文章，使用 `pwsh -File scripts/import-articles.ps1 -UpdateExisting`；封面静态资源需随前端一起部署。
+更新清单中已存在的文章，使用 `pwsh -File scripts/import-articles.ps1 -UpdateExisting`；封面静态资源需随前端一起部署。
 
 ## 验证与构建
 ```powershell
