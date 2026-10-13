@@ -24,6 +24,25 @@ class SiteAssistantPlannerTest {
         assertThrows(ResponseStatusException.class,()->planner.validate(reply("clarify","[{\"type\":\"set_theme\",\"theme\":\"dark\"}]"),catalog,null));
         assertThrows(ResponseStatusException.class,()->planner.validate(reply("answer","[{\"type\":\"set_theme\",\"theme\":\"dark\"}]"),catalog,null));
     }
+    @Test void emptyActionMessageIsSafeButClarificationRequiresAQuestion() {
+        String raw="{\"intent\":\"actions\",\"actions\":[{\"type\":\"browse_articles\",\"category\":\"AI\",\"tag\":\"RAG\"}],\"message\":\"\"}";
+        var turn=planner.validate(raw,catalog,null);
+        assertEquals("",turn.message());assertEquals("browse_articles",turn.actions().get(0).get("type"));
+        assertThrows(ResponseStatusException.class,()->planner.validate("{\"intent\":\"clarify\",\"actions\":[],\"message\":\"\"}",catalog,null));
+        assertThrows(ResponseStatusException.class,()->planner.validate(raw.replace("\"RAG\"","42"),catalog,null));
+    }
+    @Test void envelopeFailureDiagnosticsDistinguishIntentAndMessage() {
+        var logger=(ch.qos.logback.classic.Logger)org.slf4j.LoggerFactory.getLogger(SiteAssistantPlanner.class);
+        var appender=new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();appender.start();logger.addAppender(appender);
+        try {
+            assertThrows(ResponseStatusException.class,()->planner.validate("{\"intent\":17,\"actions\":[],\"message\":\"private-value\"}",catalog,null));
+            assertTrue(appender.list.get(0).getFormattedMessage().contains("stage=root-intent actionIndex=-1 type=none field=intent kind=number"));
+            appender.list.clear();
+            assertThrows(ResponseStatusException.class,()->planner.validate("{\"intent\":\"clarify\",\"actions\":[],\"message\":\"\"}",catalog,null));
+            assertTrue(appender.list.get(0).getFormattedMessage().contains("stage=root-message actionIndex=-1 type=none field=message kind=blank-string"));
+            assertFalse(appender.list.stream().anyMatch(e->e.getFormattedMessage().contains("private-value")));
+        } finally {logger.detachAppender(appender);appender.stop();}
+    }
     @Test void validatesPublicCatalogFiltersAndProjectPairs() {
         var plan=planner.validate(reply("actions","[{\"type\":\"browse_articles\",\"category\":\"AI\",\"tag\":\"RAG\",\"page\":\"2\"},{\"type\":\"open_project\",\"project\":\"lamar-pet\",\"destination\":\"download\"}]"),catalog,null);
         assertEquals(2,plan.actions().size());
@@ -100,8 +119,11 @@ class SiteAssistantPlannerTest {
         org.mockito.ArgumentCaptor<List<java.util.Map<String,Object>>> capture=org.mockito.ArgumentCaptor.forClass(List.class);verify(ai).structuredCompletion(capture.capture());
         String prompt=capture.getValue().get(0).get("content").toString();
         assertTrue(prompt.contains("未使用的可选字段必须省略"));assertTrue(prompt.contains("page 必须是 JSON 字符串"));
+        assertFalse(prompt.contains("\"intent\":\"answer或actions或clarify\""));
+        assertTrue(prompt.contains("{\"intent\":\"answer\",\"actions\":[],\"message\":\"\"}"));
         assertTrue(prompt.contains("{\"type\":\"browse_articles\",\"category\":\"AI 应用\",\"tag\":\"RAG\"}"));
         assertTrue(prompt.contains("{\"type\":\"open_article\",\"slug\":\"rag-practice\"}"));
+        assertTrue(prompt.contains("{\"intent\":\"actions\",\"actions\":[{\"type\":\"browse_articles\",\"category\":\"AI 应用\",\"tag\":\"RAG\"},{\"type\":\"open_article\",\"slug\":\"rag-practice\"}],\"message\":\"\"}"));
         assertThrows(ResponseStatusException.class,()->real.validate(reply("actions","[{\"type\":\"browse_articles\",\"query\":\"\",\"category\":\"AI 应用\",\"tag\":\"RAG\"}]"),List.of(rag),null));
         assertThrows(ResponseStatusException.class,()->real.validate(reply("actions","[{\"type\":\"browse_articles\",\"category\":\"AI应用\",\"tag\":\"RAG\"}]"),List.of(rag),null));
     }

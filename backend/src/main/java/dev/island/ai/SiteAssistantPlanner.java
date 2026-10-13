@@ -28,9 +28,13 @@ public class SiteAssistantPlanner {
         String currentSlug=currentArticle(input.page());
         ai.validateTurnChat(input.messages(),address);
         String prompt="""
-            你是孤岛访客助手的意图规划器。结合整个对话理解指代与当前页面。只输出 JSON {"intent":"answer或actions或clarify","actions":[],"message":"简短中文说明"}，禁止其他字段。
+            你是孤岛访客助手的意图规划器。结合整个对话理解指代与当前页面。最终只输出一个完整 JSON 对象，三个根字段为 intent、actions、message，禁止其他根字段、解释文字或代码围栏。
+            intent 只能是三个字符串之一："answer"、"actions"、"clarify"。不能拼接这些值或输出中文标签。
+            提问回答的完整格式：{"intent":"answer","actions":[],"message":""}。
+            明确操作的完整格式：{"intent":"actions","actions":[{"type":"set_theme","theme":"dark"}],"message":""}。
+            操作目标不明确的完整格式：{"intent":"clarify","actions":[],"message":"你希望打开哪篇文章？"}。
             用户提问、解释、咨询、请求玩法/项目介绍都用 answer，actions 必须空，message 必须是空字符串；实际知识回答由后续流生成。
-            只有用户明确要求执行访客操作才用 actions；目标模糊、指代无法确定、缺少评论正文时用 clarify 提出澄清问题，actions 必须空，message 是具体澄清问题，绝不猜测目标或执行效果。动作说明使用将要执行的语气，不可声称已完成。
+            只有用户明确要求执行访客操作才用 actions，message 可以为空，不需要添加确认套话；目标模糊、指代无法确定、缺少评论正文时用 clarify 提出澄清问题，actions 必须空，message 是具体澄清问题，绝不猜测目标或执行效果。若填写动作说明，使用将要执行的语气，不可声称已完成。
             actions 最多8条，只允许以下精确字段，所有参数均为字符串：
             search(query 1..200); open_article(slug); open_page(path); locate_heading(text 1..160); scroll_to(text 1..160); set_theme(theme light|dark);
             browse_articles(query? 1..200,category?,tag?,page? 1..1000)，分类/标签须来自已发布目录；
@@ -50,8 +54,8 @@ public class SiteAssistantPlanner {
         if(example!=null) {
             String tag=tagTokens(example).contains("RAG")?"RAG":tagTokens(example).get(0);
             prompt += "\n有效的筛选后打开文章例子（值来自真实目录；实际操作必须匹配用户目标）："+
-                "{\"type\":\"browse_articles\",\"category\":"+json.writeValueAsString(example.category)+",\"tag\":"+json.writeValueAsString(tag)+"},"+
-                "{\"type\":\"open_article\",\"slug\":"+json.writeValueAsString(example.slug)+"}";
+                "{\"intent\":\"actions\",\"actions\":[{\"type\":\"browse_articles\",\"category\":"+json.writeValueAsString(example.category)+",\"tag\":"+json.writeValueAsString(tag)+"},"+
+                "{\"type\":\"open_article\",\"slug\":"+json.writeValueAsString(example.slug)+"}],\"message\":\"\"}";
         }
         prompt += "\n当前页面："+json.writeValueAsString(input.page());
         if(currentSlug!=null) {
@@ -86,13 +90,15 @@ public class SiteAssistantPlanner {
             Map<?,?> root=json.readValue(raw,Map.class);
             stage="root-fields";
             if(!root.keySet().equals(Set.of("intent","actions","message"))) throw new IllegalArgumentException();
-            stage="root-intent";
+            stage="root-intent";fieldForLog="intent";kindForLog=valueKind(root.get("intent"));
             String intent=text(root.get("intent"),10);
+            if(!Set.of("answer","actions","clarify").contains(intent))throw new IllegalArgumentException();
+            stage="root-message";fieldForLog="message";kindForLog=valueKind(root.get("message"));
             String message;
-            if(intent.equals("answer") && "".equals(root.get("message"))) message="";
+            if(!intent.equals("clarify") && "".equals(root.get("message"))) message="";
             else message=text(root.get("message"),500);
-            stage="root-actions";
-            if(!Set.of("answer","actions","clarify").contains(intent)||!(root.get("actions") instanceof List<?> commands)||commands.size()>8) throw new IllegalArgumentException();
+            stage="root-actions";fieldForLog="actions";kindForLog=valueKind(root.get("actions"));
+            if(!(root.get("actions") instanceof List<?> commands)||commands.size()>8) throw new IllegalArgumentException();
             if(!intent.equals("actions")&&!commands.isEmpty()) throw new IllegalArgumentException();
             Set<String> slugs=slugs(catalog); boolean hasArticle=currentArticle!=null&&slugs.contains(currentArticle), pageOpened=SiteKnowledge.PAGES.contains(Objects.toString(currentPath,""));
             Set<String> categories=new HashSet<>(),tags=new HashSet<>();
