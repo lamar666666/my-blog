@@ -10,12 +10,11 @@ const router = createRouter({ history: createWebHistory(), scrollBehavior(to) { 
   { path: '/admin', component: () => import('./views/AdminView.vue') },
   { path: '/:pathMatch(.*)*', component: () => import('./views/NotFoundView.vue') }
 ] })
+const CHUNK_KEY = 'chunk-reload'
 router.onError((error, to) => {
-  const key = 'chunk-reload:' + to.fullPath
-  if (!sessionStorage.getItem(key)) {
-    sessionStorage.setItem(key, '1')
-    location.assign(to.fullPath)
-  } else console.warn('route load failed:', error)
+  if (sessionStorage.getItem(CHUNK_KEY)) { console.warn('route load failed:', error); return }
+  sessionStorage.setItem(CHUNK_KEY, '1')
+  location.assign(to.fullPath)
 })
-router.afterEach(to => { if (!to.path.startsWith('/admin')) track(to.path) })
+router.afterEach(to => { sessionStorage.removeItem(CHUNK_KEY); if (!to.path.startsWith('/admin')) track(to.path) })
 export default router
