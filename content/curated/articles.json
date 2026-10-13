@@ -95,7 +95,7 @@
     "excerpt": "说明文章、权限、Markdown、图片存储的实现及当前性能限制。",
     "category": "工程实践",
     "tags": "Spring Boot,Vue,MyBatis-Plus",
-    "cover": "/images/mountains.jpg",
+    "cover": "/images/covers/island-sea.jpg",
     "featured": false,
     "file": "blog-architecture.md"
   },
@@ -105,7 +105,7 @@
     "excerpt": "按职责拆分卡片、列表和编辑器，处理状态同步、请求和组件清理。",
     "category": "前端开发",
     "tags": "Vue,TypeScript",
-    "cover": "/images/glass.svg",
+    "cover": "/images/covers/vue-workspace.jpg",
     "featured": false,
     "file": "vue-components.md"
   },
@@ -115,7 +115,7 @@
     "excerpt": "分析旁路缓存的并发问题，以及本项目发布状态校验和正文查询的限制。",
     "category": "工程实践",
     "tags": "Redis,后端",
-    "cover": "/images/island-night.png",
+    "cover": "/images/covers/redis-cache.jpg",
     "featured": false,
     "file": "redis-cache-consistency.md"
   }
