@@ -26,7 +26,7 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class RetrievalService {
     private static final Logger log = LoggerFactory.getLogger(RetrievalService.class);
-    private static final int CHUNK_SIZE = 800;
+    private static final int CHUNK_SIZE = 350;
     private static final int MIN_SCORE_PERCENT = 25;
 
     private final ArticleEmbeddingMapper embeddings;
@@ -61,8 +61,12 @@ public class RetrievalService {
             embeddings.delete(new QueryWrapper<ArticleEmbedding>().eq("article_id", articleId));
             if (!Boolean.TRUE.equals(a.published)) return;
             List<String> chunks = chunks((a.title + "。" + a.tags + "。" + a.excerpt + "\n" + a.content));
-            List<double[]> vectors = embed(chunks);
-            if (vectors.size() != chunks.size()) return;
+            List<double[]> vectors = new ArrayList<>();
+            for (String chunk : chunks) {
+                List<double[]> one = embed(List.of(chunk));
+                if (one.size() != 1) return;
+                vectors.add(one.get(0));
+            }
             for (int i = 0; i < chunks.size(); i++) {
                 ArticleEmbedding row = new ArticleEmbedding();
                 row.articleId = articleId; row.chunkIndex = i; row.chunkText = chunks.get(i);
@@ -136,9 +140,13 @@ public class RetrievalService {
             .timeout(Duration.ofSeconds(30))
             .header("Authorization", "Bearer " + apiKey)
             .header("Content-Type", "application/json")
+            .header("User-Agent", "curl/8.5.0")
             .POST(HttpRequest.BodyPublishers.ofString(body)).build();
         HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
-        if (response.statusCode() != 200) throw new IllegalStateException("embedding http " + response.statusCode());
+        if (response.statusCode() != 200) {
+            log.warn("embedding request body: {}", body.length() > 400 ? body.substring(0, 400) : body);
+            throw new IllegalStateException("embedding http " + response.statusCode() + " headers=" + response.headers().map() + " body=" + (response.body() == null ? "" : response.body().substring(0, Math.min(300, response.body().length()))));
+        }
         JsonNode root = json.readTree(response.body());
         List<double[]> vectors = new ArrayList<>();
         for (JsonNode item : root.path("data")) {
