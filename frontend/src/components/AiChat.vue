@@ -94,6 +94,24 @@ async function execute(action:Action,signal:AbortSignal) {
     if(document.documentElement.dataset.theme!==action.theme)throw Error('主题切换未成功')
   }
 }
+// Page actions narrate into the same transcript as Q&A replies: one live
+// assistant bubble per request that lists steps and settles on a result.
+let actionReply:Msg|undefined,pendingStep=''
+function flushStep(done:boolean){if(pendingStep&&actionReply){actionReply.text+=(actionReply.text?'\n':'')+'- '+(done?'✅ ':'⏹️ ')+pendingStep;pendingStep=''}}
+function narrate(state:ActionState,message:string){
+  if(['planning','running','paused'].includes(state)){
+    if(!actionReply){actionReply=reactive<Msg>({role:'assistant',text:'',progress:''});msgs.value.push(actionReply);pendingStep=''}
+    if(state==='planning')actionReply.progress=message||'正在规划页面操作…'
+    else if(state==='paused')actionReply.progress='⏸ '+message
+    else if(message.startsWith('执行 ')){flushStep(true);pendingStep=message.replace(/^执行 \d+\/\d+：/,'');actionReply.progress=message}
+    else{if(message&&!actionReply.text)actionReply.text=message;actionReply.progress=''}
+  }else if(actionReply){
+    flushStep(state==='completed')
+    actionReply.progress=''
+    if(message)actionReply.text+=(actionReply.text?'\n\n':'')+(state==='completed'?'✅ ':'')+message
+    actionReply=undefined
+  }
+}
 const controller=new ActionController({
   allowed:()=>!route.path.startsWith('/admin'),execute,cleanup:clearHighlight,
   prepare:actions=>headingContext.bind(actions,planningArticle),
@@ -101,7 +119,7 @@ const controller=new ActionController({
     planningArticle=currentArticle()
     return request('/ai/actions',{method:'POST',body:JSON.stringify({message,article:planningArticle||undefined}),signal})
   },
-  changed:(state,message)=>{actionState.value=state;actionMessage.value=message},
+  changed:(state,message)=>{actionState.value=state;actionMessage.value=message;narrate(state,message)},
 })
 const removeGuard=router.beforeEach(to=>{
   if(navigation&&to.fullPath===navigation.target&&navigation.signal.aborted)return false
@@ -188,7 +206,7 @@ onUnmounted(()=>{cancelChat();controller.stop();removeGuard();removeResolve();re
 </script>
 <template>
   <div v-if="!route.path.startsWith('/admin')" class="ai-chat">
-    <Teleport to="body"><div v-if="actionState==='planning'||actionState==='running'" class="assistant-running-border" aria-hidden="true"></div></Teleport>
+    <Teleport to="body"><div v-if="actionState==='planning'||actionState==='running'" class="assistant-running-border" aria-hidden="true"></div><div v-if="(actionState==='planning'||actionState==='running')&&!chat.open" class="assistant-toast" role="status"><span class="dot"></span>{{ actionMessage||'助手正在操作页面…' }}</div></Teleport>
     <section v-if="chat.open" class="ai-panel panel" role="dialog" aria-label="孤岛助手">
       <header class="section-line"><div><h3>孤岛助手</h3><p class="muted">站内问答与页面操作</p></div><div class="ai-tools"><button class="icon-button" aria-label="清空对话" @click="reset"><Trash2 :size="17"/></button><button class="icon-button" aria-label="关闭对话" @click="close"><X :size="19"/></button></div></header>
       <div class="ai-modes" role="group" aria-label="助手模式"><button :aria-pressed="mode==='chat'" :class="{active:mode==='chat'}" @click="changeMode('chat')">问答</button><button :aria-pressed="mode==='actions'" :class="{active:mode==='actions'}" @click="changeMode('actions')">页面操作</button></div>
