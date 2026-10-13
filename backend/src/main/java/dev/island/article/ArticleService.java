@@ -13,6 +13,8 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
@@ -104,6 +106,7 @@ public class ArticleService {
         Article a = id == null ? new Article() : find(id);
         String oldSlug = a.slug;
         String oldContent = a.content;
+        String oldTitle = a.title;
         LocalDateTime now = LocalDateTime.now();
         if (id == null) a.createdAt = now;
         if (input.published() && (a.publishedAt == null || !Boolean.TRUE.equals(a.published))) a.publishedAt = now;
@@ -113,10 +116,21 @@ public class ArticleService {
         if (!a.cover.isBlank() && !a.cover.startsWith("/api/images/") && !a.cover.startsWith("/images/")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "封面请使用本站上传的图片");
         if (id == null) mapper.insert(a); else mapper.updateById(a);
         invalidate(oldSlug); invalidate(a.slug);
-        if (Boolean.TRUE.equals(a.published) && (a.aiSummary == null || a.aiSummary.isBlank() || !a.content.equals(oldContent)))
-            summaries.generate(a.id);
-        retrieval.reindex(a.id);
+        boolean generateSummary = Boolean.TRUE.equals(a.published) && (a.aiSummary == null || a.aiSummary.isBlank()
+                || !a.content.equals(oldContent) || !a.title.equals(oldTitle));
+        long savedId = a.id;
+        afterCommit(() -> {
+            if (generateSummary) summaries.generate(savedId);
+            retrieval.reindex(savedId);
+        });
         return a;
+    }
+    private void afterCommit(Runnable task) {
+        if (TransactionSynchronizationManager.isActualTransactionActive() && TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void afterCommit() { task.run(); }
+            });
+        } else task.run();
     }
     @Transactional
     public void delete(long id) { Article a = find(id); mapper.deleteById(id); invalidate(a.slug); retrieval.remove(id); }

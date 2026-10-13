@@ -176,7 +176,7 @@ function stopReply() {
 }
 function reset() { cancelChat();controller.stop();msgs.value=[{...greeting}];chat.clearArticle() }
 function close() { stopReply();if(['planning','running','paused'].includes(actionState.value))controller.stop();chat.open=false }
-function changeMode(value:'chat'|'actions') { stopReply();controller.stop();mode.value=value }
+function changeMode(value:'chat'|'actions') { if(pending.value)stopReply();if(['planning','running','paused'].includes(actionState.value))controller.stop();mode.value=value }
 function grow(e:Event){const el=e.target as HTMLTextAreaElement;el.style.height='auto';el.style.height=Math.min(el.scrollHeight,110)+'px'}
 const html=(m:Msg)=>renderMarkdown(m.text)
 watch(()=>msgs.value.length,scrollDown)
@@ -198,7 +198,7 @@ onUnmounted(()=>{cancelChat();controller.stop();removeGuard();removeResolve();re
         <div v-for="(m,i) in msgs" :key="i" class="ai-msg" :class="m.role">
           <div v-if="m.role==='assistant'&&m.text" class="ai-md" v-html="html(m)"></div><p v-else-if="m.role==='user'">{{ m.text }}</p>
           <p v-if="m.progress" class="ai-typing" role="status"><LoaderCircle :size="15" class="spin"/>{{ m.progress }}</p>
-          <p v-if="m.sourceReceived&&!m.sources?.length" class="ai-no-sources">本次未检索到可提供的正文资料。</p><details v-if="m.sources?.length" class="ai-sources"><summary>本次提供给模型的资料（{{ m.sources.length }}）</summary><p class="ai-source-note">这些是检索并提供的上下文，不代表回答逐条引用了全部资料。</p><div v-for="r in m.sources" :key="r.slug" class="ai-source"><RouterLink :to="'/articles/'+r.slug">{{ r.title }}</RouterLink><p>{{ r.excerpt||'本次未提供摘录。' }}</p></div></details>
+          <p v-if="m.sourceReceived&&!m.sources?.length" class="ai-no-sources">本次未检索到可提供的正文资料。</p><details v-if="m.sources?.length" class="ai-sources"><summary>检索资料（{{ m.sources.length }}）</summary><p class="ai-source-note">可查看正文摘录，点击标题阅读原文。</p><div v-for="r in m.sources" :key="r.slug" class="ai-source"><RouterLink :to="'/articles/'+r.slug">{{ r.title }}</RouterLink><div class="ai-source-excerpt ai-md" v-html="renderMarkdown(r.excerpt||'本次未提供摘录。')"></div></div></details>
         </div>
       </div>
       <div v-if="actionState!=='idle'&&mode==='actions'" class="ai-action-status" :data-state="actionState"><p role="status">{{ actionMessage }}</p><div><button v-if="actionState==='running'||actionState==='planning'" class="ai-tool" @click="controller.pause()">暂停</button><button v-if="actionState==='paused'" class="ai-tool" @click="controller.resume()">继续</button><button v-if="['planning','running','paused'].includes(actionState)" class="ai-tool" @click="controller.stop()">停止</button></div></div>

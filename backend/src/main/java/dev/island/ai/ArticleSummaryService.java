@@ -1,6 +1,7 @@
 package dev.island.ai;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import dev.island.article.Article;
 import dev.island.article.ArticleMapper;
 import java.util.List;
@@ -26,9 +27,12 @@ public class ArticleSummaryService {
             if (a == null || !Boolean.TRUE.equals(a.published)) return;
             String summary = ai.summarize(a.title, a.content);
             if (summary == null || summary.isBlank()) return;
-            a.aiSummary = summary.length() > 560 ? summary.substring(0, 560) : summary;
-            mapper.updateById(a);
-            log.info("ai summary stored for article {}", a.slug);
+            String clipped = summary.length() > 560 ? summary.substring(0, 560) : summary;
+            int updated = mapper.update(null, new UpdateWrapper<Article>()
+                .set("ai_summary", clipped).eq("id", id).eq("published", true)
+                .eq("updated_at", a.updatedAt).eq("title", a.title).eq("content", a.content));
+            if (updated > 0) log.info("ai summary stored for article {}", a.slug);
+            else log.info("discarded stale ai summary for article {}", a.slug);
         } catch (Exception e) { log.warn("ai summary failed for {}: {}", id, e.toString()); }
     }
 
