@@ -21,6 +21,18 @@ class AssistantServiceTest {
         Article a = new Article(); a.slug = slug; a.title = "Title " + slug;
         a.content = "Body " + slug; a.excerpt = "Summary " + slug; a.published = true; return a;
     }
+    @Test void notesPageIncludesRealPublishedBodiesAndPublicSiteExcerpts() {
+        Article note=article("note");note.category="生活随记";note.content="周末修好了桌面猫";
+        Article draft=article("draft");draft.published=false;draft.content="private secret";
+        when(mapper.selectList(any())).thenReturn(List.of(note,draft));
+        when(retrieval.rank(anyString(),anyList())).thenReturn(List.of());
+        var prepared=service.prepareValidated(List.of(new AiController.Message("user","这里记录了什么")),null,new AiController.Page("/notes",null,null,null,null,null));
+        String prompt=prepared.payload().get(0).get("content").toString();
+        assertTrue(prompt.contains("周末修好了桌面猫"));
+        assertFalse(prompt.contains("private secret"));
+        assertTrue(prepared.related().stream().anyMatch(s->s.path().equals("/notes")));
+        prepared.related().forEach(source->assertTrue(prompt.contains(source.excerpt())));
+    }
     @Test void pinnedSourceIsFirstAndMetadataEqualsTheSuppliedBodyExcerpts() {
         Article a = article("first"), b = article("second"), pinned = article("pinned");
         pinned.content = "p".repeat(3100);
@@ -41,6 +53,11 @@ class AssistantServiceTest {
         assertThrows(ResponseStatusException.class, () -> service.validateActions("{\"actions\":[{\"type\":\"open_article\",\"slug\":\"draft\"}],\"message\":\"x\"}", catalog, null));
         assertThrows(ResponseStatusException.class, () -> service.validateActions("{\"actions\":[{\"type\":\"locate_heading\",\"text\":\"Setup\"}],\"message\":\"x\"}", catalog, null));
         assertEquals(1, service.validateActions("{\"actions\":[{\"type\":\"locate_heading\",\"text\":\"Setup\"}],\"message\":\"x\"}", catalog, "known").actions().size());
+        var page = service.validateActions("{\"actions\":[{\"type\":\"open_page\",\"path\":\"/atlas\"}],\"message\":\"x\"}", catalog, null);
+        assertEquals("/atlas", page.actions().get(0).get("path"));
+        assertThrows(ResponseStatusException.class, () -> service.validateActions("{\"actions\":[{\"type\":\"open_page\",\"path\":\"/admin\"}],\"message\":\"x\"}", catalog, null));
+        assertThrows(ResponseStatusException.class, () -> service.validateActions("{\"actions\":[{\"type\":\"open_page\",\"path\":\"//evil.test\"}],\"message\":\"x\"}", catalog, null));
+        assertThrows(ResponseStatusException.class, () -> service.validateActions("{\"actions\":[{\"type\":\"open_page\",\"path\":\"/atlas\"},{\"type\":\"locate_heading\",\"text\":\"Setup\"}],\"message\":\"x\"}", catalog, "known"));
     }
     @Test void rejectsUnsafeCommandsUnknownFieldsAndExcessivePlans() {
         var catalog = List.of(article("known"));

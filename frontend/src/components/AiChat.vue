@@ -9,20 +9,26 @@ import { renderMarkdown } from '../markdown'
 import { useChat } from '../stores/chat'
 import { useTheme } from '../stores/theme'
 import { SseParser } from '../assistant/sse'
-import { ActionController, validSlug } from '../assistant/actions'
+import { PROJECTS, GAMES } from '../assistant/catalog'
+import { hasCapability, invokeCapability } from '../assistant/public-capabilities'
+import { ActionController, validSlug, validateTurn } from '../assistant/actions'
 import type { Action, ActionState } from '../assistant/actions'
-import { ensureActive, waitFor, chooseHeading, NavigationCheckpoint, HeadingContext } from '../assistant/site'
-interface Source { slug:string; title:string; excerpt:string }
-interface Msg { role:'user'|'assistant'; text:string; sources?:Source[]; sourceReceived?:boolean; progress?:string; action?:boolean }
+import { ensureActive, waitFor, chooseHeading, chooseLandmark, NavigationCheckpoint, HeadingContext, PageRouteContext, browseTarget, conversationHistory, pageContext, sourcePath, VisitorConfirmation } from '../assistant/site'
+import type { Confirmation } from '../assistant/site'
+interface Source { slug:string; title:string; excerpt:string; path?:string }
+interface Msg { role:'user'|'assistant'; text:string; sources?:Source[]; sourceReceived?:boolean; progress?:string; action?:boolean; context?:boolean }
 const route=useRoute(),router=useRouter(),chat=useChat(),theme=useTheme()
-const pending=ref(false),input=ref(''),mode=ref<'chat'|'actions'>('chat')
+const pending=ref(false),input=ref(''),mode=ref<'auto'|'chat'|'actions'>('auto')
 const actionState=ref<ActionState>('idle'),actionMessage=ref('')
-const greeting:Msg={role:'assistant',text:'你好，我是孤岛的站内助手。问答模式可以聊文章与技术；页面操作模式可以搜索、打开页面或文章、定位章节或切换主题。'}
+const greeting:Msg={role:'assistant',text:'你好，我是孤岛的站内助手。可以直接问我站内内容，也可以让我浏览文章、查看评论、准备评论预览或打开项目。发布评论、复制和外部链接由你点击确认。',context:true}
 const msgs=ref<Msg[]>([{...greeting}]),list=ref<HTMLElement>()
-let chatGeneration=0,chatAbort:AbortController|undefined
+let chatGeneration=0,chatAbort:AbortController|undefined,planningTurn=false
 let highlighted:HTMLElement|undefined,highlightTimer:ReturnType<typeof setTimeout>|undefined
-const checkpoints=new NavigationCheckpoint(),headingContext=new HeadingContext()
+const checkpoints=new NavigationCheckpoint(),headingContext=new HeadingContext(),pageRoutes=new PageRouteContext()
 let planningArticle:string|null=null
+const confirmation=ref<Confirmation>()
+const confirmationGate=new VisitorConfirmation(value=>{confirmation.value=value})
+function confirmVisitor(e:MouseEvent) {if(!e.isTrusted){e.preventDefault();return}void confirmationGate.confirm()}
 function currentArticle() { const slug=String(route.params.slug||'');return validSlug(slug)&&route.path==='/articles/'+slug?slug:null }
 let navigation:{target:string;signal:AbortSignal;action:Action}|undefined
 function clearHighlight() {
@@ -152,7 +158,7 @@ async function execute(action:Action,signal:AbortSignal) {
     const result=await request<ArticlePage>('/articles?'+new URLSearchParams({q:action.query,size:'9',page:'1'}),{signal})
     checked(signal)
     if(!result||!Array.isArray(result.items)||typeof result.total!=='number')throw Error('无法验证搜索结果')
-    await navigate(action,{path:'/articles',query:{q:action.query}},signal,()=>humanSearch(action.query,signal))
+    await navigate(action,{path:'/articles',query:{q:action.query}},signal,()=>route.path==='/articles'&&(route.query.category||route.query.tag)?Promise.resolve(false):humanSearch(action.query,signal))
     await waitFor(()=>{
       checked(signal)
       if(route.path!=='/articles'||route.query.q!==action.query)throw Error('当前页面已改变')
@@ -201,24 +207,73 @@ async function execute(action:Action,signal:AbortSignal) {
     checked(signal);highlighted=heading;heading.classList.add('assistant-target')
     highlightTimer=setTimeout(clearHighlight,4500)
   } else if(action.type==='scroll_to') {
+    pageRoutes.verify(action,route.fullPath)
     const target=await waitFor(()=>{
       checked(signal)
+      pageRoutes.verify(action,route.fullPath)
       const landmarks=Array.from(document.querySelectorAll<HTMLElement>('h1,h2,h3,[data-assistant-section]'))
       if(!landmarks.length)return null
-      return chooseHeading(landmarks,action.text)
+      return chooseLandmark(landmarks,action.text)
     },signal)
     checked(signal)
+    pageRoutes.verify(action,route.fullPath)
     if(!target.isConnected)throw Error('目标区块已失效')
     target.scrollIntoView({block:'center',behavior:reducedMotion?'instant':'smooth'})
     await settleScroll(target,signal)
     checked(signal)
+    pageRoutes.verify(action,route.fullPath)
     if(!target.isConnected)throw Error('目标区块已失效')
     const tr=target.getBoundingClientRect()
     await glideTo(tr.left+Math.min(26,tr.width*0.3),tr.top+tr.height/2,signal)
     cursor.press=true;await delay(reducedMotion?20:120,signal);cursor.press=false
     checked(signal);highlighted=target;target.classList.add('assistant-target')
     highlightTimer=setTimeout(clearHighlight,4500)
-  } else {
+  } else if(action.type==='browse_articles') {
+    const filters={query:action.query||'',category:action.category||'',tag:action.tag||'',page:action.page||'1'}
+    const {query}=browseTarget(action)
+    const result=await request<ArticlePage>('/articles?'+new URLSearchParams({...query,size:'9'}),{signal})
+    checked(signal)
+    if(!result||!Array.isArray(result.items)||!Number.isFinite(result.total)||result.total<0||result.page!==Number(filters.page)||Number(filters.page)>Math.max(1,Math.ceil(result.total/9)))throw Error('请求页码超出实际文章范围')
+    await navigate(action,{path:'/articles',query},signal)
+    await waitFor(()=>{
+      checked(signal)
+      if(route.path!=='/articles'||String(route.query.page||'1')!==filters.page||String(route.query.q||'')!==filters.query||String(route.query.category||'')!==filters.category||String(route.query.tag||'')!==filters.tag)throw Error('当前筛选页面已改变')
+      const el=document.querySelector<HTMLElement>('[data-assistant-list]')
+      if(!el)return null
+      try {const loaded=JSON.parse(el.dataset.assistantList||'');return Object.entries(filters).every(([key,value])=>loaded[key]===value)?el:null}catch{return null}
+    },signal)
+  } else if(action.type==='show_comments'||action.type==='prepare_comment') {
+    await openVerifiedArticle(action,action.slug,signal)
+    const key='comments:'+action.slug
+    await waitFor(()=>{checked(signal);if(currentArticle()!==action.slug)throw Error('当前文章已改变');return hasCapability(key)?true:null},signal)
+    checked(signal)
+    const payload:Record<string,string>={operation:action.type==='show_comments'?'show':'prepare',slug:action.slug}
+    if(action.type==='prepare_comment'){payload.content=action.content;if(action.nickname)payload.nickname=action.nickname;if(action.parentId)payload.parentId=action.parentId}
+    await invokeCapability(key,payload,signal)
+  } else if(action.type==='copy_article_link') {
+    await verifyArticle(action.slug,signal)
+    const href=new URL('/articles/'+action.slug,location.origin).href
+    await confirmationGate.request({label:'点击复制文章链接',perform:()=>navigator.clipboard.writeText(href)},signal)
+  } else if(action.type==='open_project') {
+    const project=PROJECTS[action.project]
+    if(!project)throw Error('项目不存在')
+    const target=project[action.destination]
+    if(!target)throw Error('这个项目没有公开的'+(action.destination==='source'?'源码':'下载入口'))
+    if(action.destination==='details') {
+      if(target.startsWith('/articles/'))await verifyArticle(target.slice('/articles/'.length),signal)
+      await navigate(action,target,signal)
+      await waitFor(()=>{checked(signal);if(route.fullPath!==router.resolve(target).fullPath)throw Error('当前项目页面已改变');return document.querySelector('main h1')},signal)
+    } else await confirmationGate.request({label:action.destination==='download'?'点击下载 '+project.title:'点击查看 '+project.title+' 源码',href:target},signal)
+  } else if(action.type==='open_game') {
+    const game=GAMES[action.game]
+    await confirmationGate.request({label:'点击进入 '+game.title+'（将在新页面打开）',href:game.href},signal)
+  } else if(action.type==='atlas_article') {
+    await verifyArticle(action.slug,signal)
+    await navigate(action,'/atlas',signal,()=>humanOpenPage('/atlas',signal))
+    await waitFor(()=>{checked(signal);if(route.path!=='/atlas')throw Error('当前岛图页面已改变');return hasCapability('atlas')?true:null},signal)
+    await invokeCapability('atlas',{slug:action.slug},signal)
+    await waitFor(()=>{checked(signal);if(route.path!=='/atlas')throw Error('当前岛图页面已改变');const atlas=document.querySelector<HTMLElement>('.atlas[data-assistant-atlas-selection]');return atlas?.dataset.assistantAtlasSelection===action.slug?atlas:null},signal)
+  } else if(action.type==='set_theme') {
     checked(signal)
     if(theme.dark!==(action.theme==='dark')){
       const button=document.querySelector<HTMLElement>('.icon-button.theme-button')
@@ -227,6 +282,16 @@ async function execute(action:Action,signal:AbortSignal) {
     }
     if(document.documentElement.dataset.theme!==action.theme)throw Error('主题切换未成功')
   }
+}
+async function verifyArticle(slug:string,signal:AbortSignal) {
+  const article=await request<Article>('/articles/'+encodeURIComponent(slug),{signal});checked(signal)
+  if(article.slug!==slug||!article.published)throw Error('这篇文章未公开或不存在')
+  return article
+}
+async function openVerifiedArticle(action:Action,slug:string,signal:AbortSignal) {
+  await verifyArticle(slug,signal)
+  await navigate(action,'/articles/'+slug,signal,()=>humanArticle(slug,signal))
+  await waitFor(()=>{checked(signal);if(currentArticle()!==slug)throw Error('当前文章已改变');const body=document.querySelector<HTMLElement>('.prose[data-assistant-article]');return body?.dataset.assistantArticle===slug?body:null},signal)
 }
 // Page actions narrate into the same transcript as Q&A replies: one live
 // assistant bubble per request that lists steps and settles on a result.
@@ -237,7 +302,7 @@ function narrate(state:ActionState,message:string){
     if(!actionReply){actionReply=reactive<Msg>({role:'assistant',text:'',progress:'',action:true});msgs.value.push(actionReply);pendingStep='';stepsDone=0}
     if(state==='planning')actionReply.progress=message||'正在规划页面操作…'
     else if(state==='paused')actionReply.progress='⏸ '+message
-    else if(message.startsWith('执行 ')){flushStep(true);pendingStep=message.replace(/^执行 \d+\/\d+：/,'');actionReply.progress=message}
+    else if(message.startsWith('执行 ')){const step=message.replace(/^执行 \d+\/\d+：/,'');if(pendingStep!==step){flushStep(true);pendingStep=step}actionReply.progress=message}
     else{if(message&&!actionReply.text)actionReply.text=message;actionReply.progress=''}
   }else{
     hideCursor()
@@ -255,17 +320,18 @@ function narrate(state:ActionState,message:string){
 }
 const controller=new ActionController({
   allowed:()=>!route.path.startsWith('/admin'),execute,cleanup:()=>{clearHighlight();hideCursor()},
-  prepare:actions=>headingContext.bind(actions,planningArticle),
-  plan:(message,signal)=>{
+  prepare:actions=>{headingContext.bind(actions,planningArticle);pageRoutes.bind(actions,route.fullPath,target=>router.resolve(target).fullPath)},
+  plan:(_message,signal)=>{
     planningArticle=currentArticle()
-    return request('/ai/actions',{method:'POST',body:JSON.stringify({message,article:planningArticle||undefined}),signal})
+    return request('/ai/turn',{method:'POST',body:JSON.stringify({messages:conversationHistory(msgs.value),page:pageContext(route)}),signal}).then((value)=>{const turn=validateTurn(value);if(turn.intent==='answer')throw Error('没有可执行的页面操作，请使用自动模式提问');return {actions:turn.actions,message:turn.message}})
   },
   changed:(state,message)=>{actionState.value=state;actionMessage.value=message;narrate(state,message)},
 })
 const removeGuard=router.beforeEach(to=>{
   if(navigation&&to.fullPath===navigation.target&&navigation.signal.aborted)return false
   if(to.path.startsWith('/admin')){controller.stop();cancelChat()}
-  else if(navigation&&to.fullPath!==navigation.target)controller.pause()
+  else if(['running','planning'].includes(controller.state)&&(!navigation||to.fullPath!==navigation.target))controller.pause()
+  if(pending.value&&planningTurn)stopReply()
   return true
 })
 const removeAfter=router.afterEach((to,_from,failure)=>{
@@ -279,13 +345,14 @@ function takeover(e:Event) {
   if(!e.isTrusted)return
   if(e.composedPath().some(target=>target instanceof Element&&target.classList.contains('ai-chat')))return
   controller.pause()
+  if(pending.value&&planningTurn)stopReply()
 }
 const takeoverEvents=['pointerdown','keydown','wheel','touchstart'] as const
-function cancelChat() { ++chatGeneration;chatAbort?.abort();pending.value=false }
+function cancelChat() { ++chatGeneration;chatAbort?.abort();pending.value=false;planningTurn=false }
 async function scrollDown(){await nextTick();list.value?.scrollTo({top:list.value.scrollHeight})}
 function sources(value:unknown):Source[] {
   if(!Array.isArray(value))return []
-  return value.slice(0,10).filter((r):r is Source=>!!r&&typeof r==='object'&&validSlug(r.slug)&&typeof r.title==='string'&&r.title.length<=300&&typeof r.excerpt==='string'&&r.excerpt.length<=4000)
+  return value.slice(0,10).filter((r):r is Source=>!!r&&typeof r==='object'&&validSlug(r.slug)&&sourcePath(r)!==null&&typeof r.title==='string'&&r.title.length<=300&&typeof r.excerpt==='string'&&r.excerpt.length<=4000)
 }
 async function send() {
   const text=input.value.trim()
@@ -293,12 +360,23 @@ async function send() {
   input.value='';msgs.value.push({role:'user',text})
   if(mode.value==='actions') { await controller.start(text);return }
   pending.value=true;const generation=++chatGeneration,abort=new AbortController();chatAbort=abort
-  const history=msgs.value.slice(-10).map(m=>({role:m.role,content:m.text}))
+  const history=conversationHistory(msgs.value),page=pageContext(route)
   // Keep the actual reactive proxy: mutations to a raw object do not update Vue.
   const reply=reactive<Msg>({role:'assistant',text:'',progress:'正在连接站内助手…'});msgs.value.push(reply)
   let reader:ReadableStreamDefaultReader<Uint8Array>|undefined
   try {
-    const stream=await postStream('/ai/chat/stream',{messages:history,article:chat.article||undefined},abort.signal)
+    if(mode.value==='auto') {
+      planningTurn=true;reply.progress='正在理解你的请求…'
+      const result=await request('/ai/turn',{method:'POST',body:JSON.stringify({messages:history,page}),signal:abort.signal})
+      if(generation!==chatGeneration||abort.signal.aborted)return
+      const turn=validateTurn(result);planningTurn=false
+      if(turn.intent==='clarify'){reply.text=turn.message;reply.progress='';return}
+      if(turn.intent==='actions') {
+        planningArticle=currentArticle();reply.progress='';msgs.value.splice(msgs.value.indexOf(reply),1);pending.value=false
+        await controller.startPlan({actions:turn.actions,message:turn.message});return
+      }
+    }
+    const stream=await postStream('/ai/chat/stream',{messages:history,page,article:page.article},abort.signal)
     if(generation!==chatGeneration)return
     reader=stream.getReader();const decoder=new TextDecoder();let doneEvent=false,streamError=false
     const parser=new SseParser(({event,data})=>{
@@ -324,7 +402,7 @@ async function send() {
     if(generation===chatGeneration&&!abort.signal.aborted){reply.text=(e as Error).message;reply.progress=''}
   } finally {
     reader?.releaseLock()
-    if(generation===chatGeneration){pending.value=false;chatAbort=undefined;reply.progress=''}
+    if(generation===chatGeneration){pending.value=false;chatAbort=undefined;planningTurn=false;reply.progress=''}
   }
 }
 function stopReply() {
@@ -335,13 +413,13 @@ function stopReply() {
 }
 function reset() { cancelChat();controller.stop();msgs.value=[{...greeting}];chat.clearArticle() }
 function close() { stopReply();if(['planning','running','paused'].includes(actionState.value))controller.stop();chat.open=false }
-function changeMode(value:'chat'|'actions') { if(pending.value)stopReply();if(['planning','running','paused'].includes(actionState.value))controller.stop();mode.value=value }
+function changeMode(value:'auto'|'chat'|'actions') { if(pending.value)stopReply();if(['planning','running','paused'].includes(actionState.value))controller.stop();mode.value=value }
 function grow(e:Event){const el=e.target as HTMLTextAreaElement;el.style.height='auto';el.style.height=Math.min(el.scrollHeight,110)+'px'}
 const html=(m:Msg)=>renderMarkdown(m.text)
 watch(()=>msgs.value.length,scrollDown)
 watch(()=>chat.open,async open=>{if(open)await scrollDown();else {stopReply();if(['planning','running','paused'].includes(actionState.value))controller.stop()}})
-watch(()=>route.fullPath,()=>{clearHighlight();if(!navigation&&['running','planning'].includes(actionState.value))controller.pause()})
-watch(()=>chat.article,slug=>{if(slug)msgs.value.push({role:'assistant',text:`已选择《${chat.articleTitle}》作为上下文。检索后会显示本次提供给模型的资料。`})})
+watch(()=>route.fullPath,()=>{clearHighlight();if(pending.value)stopReply();if(!navigation&&['running','planning'].includes(actionState.value))controller.pause()})
+watch(()=>chat.article,slug=>{if(slug)msgs.value.push({role:'assistant',text:`已打开《${chat.articleTitle}》。助手会使用当前页面作为上下文。`,context:true})})
 onMounted(()=>{for(const name of takeoverEvents)window.addEventListener(name,takeover,{capture:true,passive:true})})
 onUnmounted(()=>{cancelChat();controller.stop();removeGuard();removeResolve();removeAfter();hideCursor();for(const name of takeoverEvents)window.removeEventListener(name,takeover,true)})
 </script>
@@ -350,19 +428,20 @@ onUnmounted(()=>{cancelChat();controller.stop();removeGuard();removeResolve();re
     <Teleport to="body"><div v-if="actionState==='planning'||actionState==='running'" class="assistant-running-border" aria-hidden="true"></div><div v-if="(actionState==='planning'||actionState==='running')&&!chat.open" class="assistant-toast" role="status"><span class="dot"></span>{{ actionMessage||'助手正在操作页面…' }}</div><div v-if="cursor.on" class="assistant-cursor" :class="{press:cursor.press}" :style="{left:cursor.x+'px',top:cursor.y+'px'}" aria-hidden="true"></div></Teleport>
     <section v-if="chat.open" class="ai-panel panel" role="dialog" aria-label="孤岛助手">
       <header class="section-line"><div><h3>孤岛助手</h3><p class="muted">站内问答与页面操作</p></div><div class="ai-tools"><button class="icon-button" aria-label="清空对话" @click="reset"><Trash2 :size="17"/></button><button class="icon-button" aria-label="关闭对话" @click="close"><X :size="19"/></button></div></header>
-      <div class="ai-modes" role="group" aria-label="助手模式"><button :aria-pressed="mode==='chat'" :class="{active:mode==='chat'}" @click="changeMode('chat')">问答</button><button :aria-pressed="mode==='actions'" :class="{active:mode==='actions'}" @click="changeMode('actions')">页面操作</button></div>
-      <p v-if="mode==='actions'" class="ai-mode-hint">可搜索、打开页面或文章、定位章节、切换主题。手动操作页面会暂停。</p>
-      <div v-if="chat.article" class="ai-context"><BookOpen :size="13"/><span>上下文：《{{ chat.articleTitle }}》</span><button class="ctx-clear" @click="chat.clearArticle">×</button></div>
+      <div class="ai-modes" role="group" aria-label="助手模式"><button :aria-pressed="mode==='auto'" :class="{active:mode==='auto'}" @click="changeMode('auto')">自动</button><button :aria-pressed="mode==='chat'" :class="{active:mode==='chat'}" @click="changeMode('chat')">问答</button><button :aria-pressed="mode==='actions'" :class="{active:mode==='actions'}" @click="changeMode('actions')">页面操作</button></div>
+      <p v-if="mode==='actions'" class="ai-mode-hint">可浏览文章、评论、项目与岛图。手动操作页面会暂停。</p>
+      <div v-if="currentArticle()&&chat.article===currentArticle()" class="ai-context"><BookOpen :size="13"/><span>上下文：《{{ chat.articleTitle }}》</span><button class="ctx-clear" @click="chat.clearArticle">×</button></div>
       <div ref="list" class="ai-msgs">
         <div v-for="(m,i) in msgs" :key="i" class="ai-msg" :class="m.role">
           <div v-if="m.role==='assistant'&&m.text" class="ai-md" v-html="html(m)"></div><p v-else-if="m.role==='user'">{{ m.text }}</p>
           <p v-if="m.progress" class="ai-typing" role="status"><LoaderCircle :size="15" class="spin"/>{{ m.progress }}</p>
           <div v-if="m.action&&['planning','running','paused'].includes(actionState)" class="ai-msg-controls"><button v-if="actionState==='paused'" class="ai-tool" @click="controller.resume()">继续</button><button v-else class="ai-tool" @click="controller.pause()">暂停</button><button class="ai-tool" @click="controller.stop()">停止</button></div>
-          <p v-if="m.sourceReceived&&!m.sources?.length" class="ai-no-sources">本次未检索到可提供的正文资料。</p><details v-if="m.sources?.length" class="ai-sources"><summary>检索资料（{{ m.sources.length }}）</summary><p class="ai-source-note">可查看正文摘录，点击标题阅读原文。</p><div v-for="r in m.sources" :key="r.slug" class="ai-source"><RouterLink :to="'/articles/'+r.slug">{{ r.title }}</RouterLink><div class="ai-source-excerpt ai-md" v-html="renderMarkdown(r.excerpt||'本次未提供摘录。')"></div></div></details>
+          <p v-if="m.sourceReceived&&!m.sources?.length" class="ai-no-sources">本次未检索到可提供的正文资料。</p><details v-if="m.sources?.length" class="ai-sources"><summary>检索资料（{{ m.sources.length }}）</summary><p class="ai-source-note">可查看正文摘录，点击标题阅读原文。</p><div v-for="r in m.sources" :key="r.path||r.slug" class="ai-source"><RouterLink :to="sourcePath(r)||'/'">{{ r.title }}</RouterLink><div class="ai-source-excerpt ai-md" v-html="renderMarkdown(r.excerpt||'本次未提供摘录。')"></div></div></details>
         </div>
       </div>
+      <div v-if="confirmation" class="ai-visitor-confirm" role="status"><p>需要你点击确认：</p><a v-if="confirmation.href" class="ai-tool" :href="confirmation.href" target="_blank" rel="noopener noreferrer" @click="confirmVisitor">{{ confirmation.label }}</a><button v-else class="ai-tool" @click="confirmVisitor">{{ confirmation.label }}</button><button class="ai-tool" @click="controller.stop()">取消</button></div>
       <div v-if="pending" class="ai-reply-stop"><button class="ai-tool" @click="stopReply">停止回答</button></div>
-      <form class="ai-input" @submit.prevent="send"><textarea v-model="input" rows="1" maxlength="500" :placeholder="mode==='actions'?'例如：搜索 Vue，然后切换深色主题':'输入问题，回车发送'" :disabled="pending||['planning','running','paused'].includes(actionState)" @keydown.enter.exact.prevent="send" @input="grow"></textarea><button type="submit" class="icon-button" aria-label="发送" :disabled="pending||!input.trim()||['planning','running','paused'].includes(actionState)"><SendHorizonal :size="18"/></button></form>
+      <form class="ai-input" @submit.prevent="send"><textarea v-model="input" rows="1" maxlength="500" :placeholder="mode==='actions'?'例如：搜索 Vue，然后切换深色主题':'提问或告诉我想做什么，回车发送'" :disabled="pending||['planning','running','paused'].includes(actionState)" @keydown.enter.exact.prevent="send" @input="grow"></textarea><button type="submit" class="icon-button" aria-label="发送" :disabled="pending||!input.trim()||['planning','running','paused'].includes(actionState)"><SendHorizonal :size="18"/></button></form>
     </section>
     <button class="ai-fab" :aria-label="chat.open?'关闭 AI 助手':'打开 AI 助手'" @click="chat.open?close():chat.open=true"><X v-if="chat.open" :size="22"/><Bot v-else :size="23"/></button>
   </div>

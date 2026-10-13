@@ -16,7 +16,8 @@ test('SSE keeps intentional leading spaces and does not dispatch incomplete fram
 test('plan accepts only bounded allowlisted commands with exact fields', () => {
   const valid={message:'开始操作',actions:[{type:'search',query:'Vue'},{type:'open_article',slug:'vue-reactivity'},{type:'locate_heading',text:'原理'},{type:'set_theme',theme:'dark'}]}
   assert.deepEqual(validatePlan(valid),valid)
-  for(const value of [null, {...valid,actions:Array(5).fill(valid.actions[0])}, {...valid,actions:[{type:'click',selector:'body'}]}, {...valid,actions:[{type:'open_article',slug:'../admin'}]}, {...valid,actions:[{type:'open_article',slug:'https://evil.test'}]}, {...valid,actions:[{type:'set_theme',theme:'system'}]}, {...valid,actions:[{type:'search',query:''}]}, {...valid,actions:[{type:'search',query:'x',url:'/admin'}]}, {...valid,actions:[{type:'locate_heading',text:'x'.repeat(201)}]}]) assert.throws(()=>validatePlan(value))
+  assert.deepEqual(validatePlan({message:'去岛图',actions:[{type:'open_page',path:'/atlas'}]}),{message:'去岛图',actions:[{type:'open_page',path:'/atlas'}]})
+  for(const value of [null, {...valid,actions:Array(9).fill(valid.actions[0])}, {...valid,actions:[{type:'click',selector:'body'}]}, {...valid,actions:[{type:'open_article',slug:'../admin'}]}, {...valid,actions:[{type:'open_article',slug:'https://evil.test'}]}, {...valid,actions:[{type:'open_page',path:'/admin'}]}, {...valid,actions:[{type:'open_page',path:'//evil.test'}]}, {...valid,actions:[{type:'open_page',path:'/atlas',url:'/admin'}]}, {...valid,actions:[{type:'set_theme',theme:'system'}]}, {...valid,actions:[{type:'search',query:''}]}, {...valid,actions:[{type:'search',query:'x',url:'/admin'}]}, {...valid,actions:[{type:'locate_heading',text:'x'.repeat(201)}]}]) assert.throws(()=>validatePlan(value))
 })
 const tick=()=>new Promise(resolve=>setTimeout(resolve,0))
 test('stopping discards late planner response and never executes its commands', async () => {
@@ -70,6 +71,11 @@ test('heading after a completed open stays bound to that article across takeover
   const context=new HeadingContext(); context.bind(actions,'initial')
   assert.equal(context.verify(actions[1],'article-a'),'article-a')
   assert.throws(()=>context.verify(actions[1],'article-b'),/文章已改变/)
+})
+test('leaving the article page clears heading context', () => {
+  const actions=[{type:'open_article',slug:'vue'},{type:'open_page',path:'/atlas'},{type:'locate_heading',text:'Setup'}]
+  const context=new HeadingContext();context.bind(actions,'initial')
+  assert.throws(()=>context.verify(actions[2],'vue'),/先打开/)
 })
 test('search clears heading context and a new open establishes it', () => {
   const actions=[{type:'search',query:'Vue'},{type:'locate_heading',text:'Intro'},{type:'open_article',slug:'vue'},{type:'locate_heading',text:'Setup'}]

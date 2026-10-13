@@ -23,6 +23,17 @@ public class AiApiTest {
         mvc.perform(post("/api/ai/chat").contentType("application/json").content(body("你好")))
             .andExpect(status().isForbidden());
     }
+    @Test void turnIsPublicButStillRequiresCsrfAndCanonicalContext() throws Exception {
+        mvc.perform(post("/api/ai/turn").contentType("application/json").content(body("你好"))).andExpect(status().isForbidden());
+        mvc.perform(post("/api/ai/turn").with(csrf()).with(ip("10.26.0.1")).contentType("application/json").content(body("你好")))
+            .andExpect(status().isServiceUnavailable());
+        mvc.perform(post("/api/ai/turn").with(csrf()).contentType("application/json").content("{\"messages\":[{\"role\":\"user\",\"content\":\"你好\"}],\"page\":{\"path\":\"/admin\"}}"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/ai/turn").with(csrf()).contentType("application/json").content("{\"messages\":[{\"role\":\"user\",\"content\":\"你好\"}],\"page\":{\"path\":\"/articles/not-published\"}}"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/ai/turn").with(csrf()).contentType("application/json").content("{\"messages\":[{\"role\":\"user\",\"content\":\"你好\"}],\"page\":{\"path\":\"/projects\",\"url\":\"https://evil.test\"}}"))
+            .andExpect(status().isBadRequest());
+    }
     @Test void chatRejectsEmptyAndOversized() throws Exception {
         mvc.perform(post("/api/ai/chat").with(csrf()).with(ip("10.20.0.1")).contentType("application/json").content("{\"messages\":[]}"))
             .andExpect(status().isBadRequest());

@@ -1,4 +1,5 @@
-export type Action = {type:'search';query:string}|{type:'open_article';slug:string}|{type:'open_page';path:string}|{type:'locate_heading';text:string}|{type:'scroll_to';text:string}|{type:'set_theme';theme:'light'|'dark'}
+import { PROJECTS } from './catalog.ts'
+export type Action = {type:'search';query:string}|{type:'open_article';slug:string}|{type:'open_page';path:string}|{type:'locate_heading';text:string}|{type:'scroll_to';text:string}|{type:'set_theme';theme:'light'|'dark'}|{type:'browse_articles';query?:string;category?:string;tag?:string;page?:string}|{type:'show_comments';slug:string}|{type:'prepare_comment';slug:string;content:string;nickname?:string;parentId?:string}|{type:'copy_article_link';slug:string}|{type:'open_project';project:'blog'|'lamar-pet'|'atlas';destination:'details'|'source'|'download'}|{type:'open_game';game:'duck'|'garden'}|{type:'atlas_article';slug:string}
 export interface ActionPlan { actions:Action[]; message:string }
 export const PAGE_PATHS=['/','/articles','/atlas','/projects','/notes','/about'] as const
 const PAGE_NAMES:Record<string,string>={'/':'首页','/articles':'文章列表','/atlas':'岛图','/projects':'项目','/notes':'随记','/about':'关于'}
@@ -7,9 +8,19 @@ const plain=(v:unknown):v is Record<string,unknown> => !!v && typeof v==='object
 export const validSlug=(slug:unknown):slug is string => typeof slug==='string' && /^[a-zA-Z0-9-]{1,160}$/.test(slug)
 function bounded(value:unknown,max:number):value is string { return typeof value==='string' && value.trim().length>0 && value.length<=max && !/[\u0000-\u001f\u007f]/.test(value) }
 export function validatePlan(value:unknown):ActionPlan {
-  if(!plain(value)||Object.keys(value).some(k=>!['actions','message'].includes(k))||typeof value.message!=='string'||value.message.length>500||!Array.isArray(value.actions)||value.actions.length>4) throw Error('页面操作计划格式无效')
+  if(!plain(value)||Object.keys(value).some(k=>!['actions','message'].includes(k))||typeof value.message!=='string'||value.message.length>500||!Array.isArray(value.actions)||value.actions.length>8) throw Error('页面操作计划格式无效')
   const actions:Action[]=value.actions.map(a=>{
     if(!plain(a))throw Error('页面操作指令无效')
+    const schemas:Record<string,string[]>={browse_articles:['type','query','category','tag','page'],show_comments:['type','slug'],prepare_comment:['type','slug','content','nickname','parentId'],copy_article_link:['type','slug'],open_project:['type','project','destination'],open_game:['type','game'],atlas_article:['type','slug']}
+    if(typeof a.type==='string'&&schemas[a.type]) {
+      if(Object.keys(a).some(k=>!schemas[a.type as string]!.includes(k)))throw Error('不支持的页面操作字段')
+      if(a.type==='browse_articles'&&Object.entries(a).every(([k,v])=>k==='type'||(k==='page'?typeof v==='string'&&/^[1-9]\d{0,3}$/.test(v)&&Number(v)<=1000:bounded(v,k==='query'?200:100))))return a as Action
+      if(['show_comments','copy_article_link','atlas_article'].includes(a.type)&&validSlug(a.slug))return a as Action
+      if(a.type==='prepare_comment'&&validSlug(a.slug)&&bounded(a.content,500)&&(a.nickname===undefined||bounded(a.nickname,30))&&(a.parentId===undefined||typeof a.parentId==='string'&&/^[1-9]\d{0,14}$/.test(a.parentId)&&Number.isSafeInteger(Number(a.parentId))))return a as Action
+      if(a.type==='open_project'&&typeof a.project==='string'&&typeof a.destination==='string'&&['blog','lamar-pet','atlas'].includes(String(a.project))&&['details','source','download'].includes(a.destination)&&PROJECTS[a.project]?.[a.destination as 'details'|'source'|'download'])return a as Action
+      if(a.type==='open_game'&&typeof a.game==='string'&&['duck','garden'].includes(String(a.game)))return a as Action
+      throw Error('页面操作参数无效')
+    }
     const field=a.type==='search'?'query':a.type==='open_article'?'slug':a.type==='open_page'?'path':a.type==='locate_heading'?'text':a.type==='scroll_to'?'text':a.type==='set_theme'?'theme':''
     if(!field||Object.keys(a).length!==2||!Object.hasOwn(a,field))throw Error('不支持的页面操作')
     if(a.type==='search'&&bounded(a.query,200))return {type:'search',query:a.query}
@@ -47,6 +58,11 @@ export class ActionController {
   pause() {
     if(this.state!=='running'&&this.state!=='planning')return
     this.invalidate();this.update('paused','检测到手动操作，已暂停。继续前会重新检查当前页面。')
+  }
+  async startPlan(plan:unknown) {
+    this.invalidate();this.plan=undefined;this.index=0
+    try {this.plan=validatePlan(plan);this.adapter.prepare?.(this.plan.actions)}catch(e){this.update('error',e instanceof Error?e.message:'无效操作');return}
+    await this.run()
   }
   async start(message:string) {
     this.invalidate();this.plan=undefined;this.index=0;this.prompt=message
@@ -88,5 +104,20 @@ export function describeAction(a:Action) {
   if(a.type==='open_page')return `打开${PAGE_NAMES[a.path]??'页面'}`
   if(a.type==='locate_heading')return `定位「${a.text}」`
   if(a.type==='scroll_to')return `定位「${a.text}」`
+  if(a.type==='browse_articles')return `浏览文章（第 ${a.page||'1'} 页）`
+  if(a.type==='show_comments')return '查看文章评论'
+  if(a.type==='prepare_comment')return '准备评论预览（等待访客提交）'
+  if(a.type==='copy_article_link')return '等待点击复制文章链接'
+  if(a.type==='open_project')return `打开项目 ${a.project} ${a.destination}`
+  if(a.type==='open_game')return `等待点击进入游戏 ${a.game}`
+  if(a.type==='atlas_article')return `在岛图显示 ${a.slug}`
   return a.theme==='dark'?'切换深色主题':'切换浅色主题'
+}
+
+export function validateTurn(value:unknown):ActionPlan & {intent:'answer'|'actions'|'clarify'} {
+  if(!plain(value)||Object.keys(value).some(k=>!['intent','actions','message'].includes(k))||typeof value.intent!=='string'||!['answer','actions','clarify'].includes(value.intent))throw Error('助手响应格式无效')
+  const plan=validatePlan({actions:value.actions,message:value.message})
+  if(value.intent!=='actions'&&plan.actions.length)throw Error('问答响应包含意外操作')
+  if(value.intent==='clarify'&&!plan.message.trim())throw Error('澄清消息不能为空')
+  return {...plan,intent:value.intent as 'answer'|'actions'|'clarify'}
 }

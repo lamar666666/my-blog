@@ -12,7 +12,7 @@ watch(searching,async open=>{
   else if(previousFocus?.isConnected){previousFocus.focus({preventScroll:true})}
 })
 function scroll(){scrolled.value=window.scrollY>24}
-const links = [{to:'/',label:'首页'},{to:'/articles',label:'文章'},{to:'/projects',label:'项目'},{to:'/notes',label:'随记'},{to:'/about',label:'关于'}]
+const links = [{to:'/',label:'首页'},{to:'/articles',label:'文章'},{to:'/atlas',label:'岛图'},{to:'/projects',label:'项目'},{to:'/notes',label:'随记'},{to:'/about',label:'关于'}]
 function search() { if(query.value.trim()) { router.push({path:'/articles',query:{q:query.value.trim()}}); searching.value=false; query.value='' } }
 function key(e:KeyboardEvent) { if(e.key==='Escape') { searching.value=false;menu.value=false } if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();searching.value=true} }
 onMounted(()=>{window.addEventListener('keydown',key);window.addEventListener('scroll',scroll,{passive:true});scroll()});onUnmounted(()=>{window.removeEventListener('keydown',key);window.removeEventListener('scroll',scroll)})

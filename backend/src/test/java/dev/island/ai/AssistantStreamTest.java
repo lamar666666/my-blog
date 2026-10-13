@@ -30,7 +30,7 @@ class AssistantStreamTest {
             return List.of();
         });
         AiService service = new AiService(mapper, retrieval, new ObjectMapper(), "key", "http://localhost", "test", 600);
-        var mvc = MockMvcBuilders.standaloneSetup(new AiController(service)).build();
+        var mvc = MockMvcBuilders.standaloneSetup(new AiController(service, mock(SiteAssistantPlanner.class))).build();
         var result = mvc.perform(post("/api/ai/chat/stream").contentType("application/json").content("{\"messages\":[{\"role\":\"user\",\"content\":\"question\"}]}")).andReturn();
         assertTrue(started.await(2, TimeUnit.SECONDS));
         var context = (org.springframework.mock.web.MockAsyncContext) result.getRequest().getAsyncContext();
@@ -47,7 +47,7 @@ class AssistantStreamTest {
     @Test void retrievingEventIsDeliveredWhileRetrievalIsStillBlockedThenMetadataPrecedesAnswer() throws Exception {
         ArticleMapper mapper = mock(ArticleMapper.class);
         RetrievalService retrieval = mock(RetrievalService.class);
-        Article article = new Article(); article.slug = "article"; article.title = "Title"; article.content = "Actual excerpt";
+        Article article = new Article(); article.slug = "article"; article.title = "Title"; article.content = "Actual excerpt"; article.published = true;
         when(mapper.selectList(any())).thenReturn(List.of(article));
         CountDownLatch started = new CountDownLatch(1), release = new CountDownLatch(1);
         when(retrieval.rank(anyString(), anyList())).thenAnswer(invocation -> {
@@ -56,7 +56,7 @@ class AssistantStreamTest {
         AiService service = new AiService(mapper, retrieval, new ObjectMapper(), "key", "http://localhost", "test", 600) {
             @Override public void streamChat(Prepared prepared, java.util.function.Consumer<String> delta, StreamCancellation cancellation) { delta.accept("Answer"); }
         };
-        var mvc = MockMvcBuilders.standaloneSetup(new AiController(service)).build();
+        var mvc = MockMvcBuilders.standaloneSetup(new AiController(service, mock(SiteAssistantPlanner.class))).build();
         var result = mvc.perform(post("/api/ai/chat/stream").contentType("application/json").content("{\"messages\":[{\"role\":\"user\",\"content\":\"question\"}]}")).andReturn();
         try {
             assertTrue(result.getRequest().isAsyncStarted());

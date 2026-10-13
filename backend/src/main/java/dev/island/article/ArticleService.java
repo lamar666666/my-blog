@@ -34,6 +34,9 @@ public class ArticleService {
     }
     public record ArticlePage(List<Article> items, long total, int page, int size) {}
     public ArticlePage list(String query, String category, int page, int size, boolean admin, boolean featured) {
+        return list(query,category,null,page,size,admin,featured);
+    }
+    public ArticlePage list(String query,String category,String tag,int page,int size,boolean admin,boolean featured) {
         page = Math.max(1, page); size = Math.max(1, Math.min(30, size));
         QueryWrapper<Article> filter = new QueryWrapper<>();
         if (!admin) filter.eq("published", true);
@@ -44,10 +47,20 @@ public class ArticleService {
             filter.and(q -> q.like("title", escaped).or().like("excerpt", escaped).or().like("tags", escaped).or().like("content", escaped));
         }
         if (category != null && !category.isBlank()) filter.eq("category", category);
-        long total = mapper.selectCount(filter);
-        filter.orderByDesc("published_at").orderByDesc("id");
-        filter.last("LIMIT " + size + " OFFSET " + (long)(page - 1) * size);
-        List<Article> items = mapper.selectList(filter);
+        long total; List<Article> items;
+        if(tag!=null&&!tag.isBlank()) {
+            // Tags are stored as comma-separated text; split before pagination so
+            // trimmed, multiword and Chinese-comma tags match exactly on both databases.
+            filter.orderByDesc("published_at").orderByDesc("id");
+            List<Article> tagged=mapper.selectList(filter).stream().filter(a->tagValues(a.tags).contains(tag.trim())).toList();
+            total=tagged.size(); long offset=(long)(page-1)*size;
+            items=new java.util.ArrayList<>(tagged.subList((int)Math.min(offset,total),(int)Math.min(offset+size,total)));
+        } else {
+            total=mapper.selectCount(filter);
+            filter.orderByDesc("published_at").orderByDesc("id");
+            filter.last("LIMIT " + size + " OFFSET " + (long)(page - 1) * size);
+            items=mapper.selectList(filter);
+        }
         items.forEach(a -> { a.readingMinutes = readingMinutes(a); if (!term.isBlank()) a.snippet = snippet(a, term); a.content = ""; });
         return new ArticlePage(items, total, page, size);
     }
@@ -95,6 +108,13 @@ public class ArticleService {
     }
     public List<String> categories() {
         return mapper.selectList(new QueryWrapper<Article>().select("category").eq("published", true).groupBy("category")).stream().map(a -> a.category).sorted().toList();
+    }
+    public List<String> tags() {
+        return mapper.selectList(new QueryWrapper<Article>().select("tags").eq("published",true)).stream()
+            .flatMap(a->tagValues(a.tags).stream()).distinct().sorted().toList();
+    }
+    private static List<String> tagValues(String tags) {
+        return tags==null?List.of():java.util.Arrays.stream(tags.split("[,，]")).map(String::trim).filter(s->!s.isBlank()).distinct().toList();
     }
     public Article find(long id) {
         Article a = mapper.selectById(id);

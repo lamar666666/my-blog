@@ -1,0 +1,35 @@
+package dev.island.ai;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/** Server-owned public facts; never populated from visitor-supplied page text. */
+public final class SiteKnowledge {
+    private SiteKnowledge() {}
+    public static final Set<String> PAGES = Set.of("/", "/articles", "/atlas", "/projects", "/notes", "/about");
+    public static final Map<String, Set<String>> PROJECTS = Map.of("blog", Set.of("details"), "lamar-pet", Set.of("details", "source", "download"), "atlas", Set.of("details"));
+    public record Source(String slug, String title, String excerpt, String path) {}
+    public static List<Source> sources() {
+        return List.of(
+            new Source("site-home", "孤岛首页", "孤岛是 lamar 的个人技术博客。首页提供精选文章、文章搜索、项目和作者介绍入口。可以切换浅色或深色主题。", "/"),
+            new Source("site-articles", "文章列表", "文章列表支持关键词、分类、标签筛选和分页。公开目录只包含已发布文章。阅读页有正文目录、评论和相关文章。助手可预填评论预览，必须由访客确认后才发布。", "/articles"),
+            new Source("site-atlas", "岛图", "岛图把已发布文章按分类放到小岛地貌。前端在林间，后端聚成村落，数据沉在矿洞，运维停靠码头。点击标记可阅读文章，昼夜跟随主题。文章较多时只展示代表地标；助手可以选择指定已发布文章。", "/atlas"),
+            new Source("site-projects", "项目与小游戏", """
+                个人博客：Vue、Spring Boot、MyBatis-Plus；Markdown 写作、草稿发布、搜索、图片上传；文章在 MySQL，图片在 MinIO。公开构建记录 /articles/building-my-island，未提供公开源码或下载。
+                Lamar Pet：Windows x64 桌面像素猫，Rust、GPUI。支持键鼠互动、专注计时、休息提醒和每日统计，数据保存在本机。Windows 数据目录 %LOCALAPPDATA%/cn.lamarlog.lamar-pet.sprite，专注数据文件 focus.json 和本地备份 focus.json.bak。左键拖动宠物，右键打开面板，支持桌面倒计时和设置中的本地备份、打开数据文件夹。双击 EXE 运行，Apache-2.0。
+                固定源码 https://github.com/lamar666666/lamar-pet；固定下载 https://github.com/lamar666666/lamar-pet/releases/latest/download/lamar-pet.exe。
+                岛图：Canvas、Vue，桌面与移动端。详情 /atlas，无公开源码和下载入口。
+                别惹这群鸭：入口 /games/duck/，点一只鸭，规划两次转向，把短叫声接成长连锁。
+                小幽灵花园：入口 /games/garden/，采花、绕行花坛，躲开重走自己路线的影子。每采十朵花三选一强化，三轮通关后有无尽模式。助手仅打开游戏入口，不自动玩游戏。
+                """, "/projects"),
+            new Source("site-notes", "随记", "随记页展示分类为「生活随记」的已发布文章，内容是工作与日常记录。具体随记事实须以提供的文章正文为准。", "/notes"),
+            new Source("site-about", "关于 lamar", "lamar 是全栈开发者，后端使用 Java、Spring Boot、MySQL 和 Redis，前端使用 Vue 和 TypeScript，使用 Docker 部署。最近主要方向是 AI 应用开发，把大模型接进真实产品；博客记录项目实现、故障排查和部署。GitHub https://github.com/lamar666666。", "/about")
+        );
+    }
+    public static String prompt() {
+        StringBuilder text = new StringBuilder("\n公开站点事实（只依据以下原文，不得编造未提供的正文、按键或操作成功；链接使用所给路径）：\n");
+        for (Source source : sources()) text.append("### ").append(source.title()).append(" ").append(source.path()).append("\n").append(source.excerpt()).append("\n");
+        return text.toString();
+    }
+}
