@@ -78,7 +78,7 @@ body { background: var(--bg); color: var(--text); transition: background-color .
 .modal-backdrop { animation: modal-in .2s ease; }
 .modal-backdrop .search-dialog { animation: dialog-in .4s var(--motion-ease); }
 .theme-ic { animation: theme-ic .2s ease; }
-.hero-visual img { animation: hero-swap .35s ease; }
+.hero-visual img { animation: hero-swap .35s ease, float 9s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .mobile-nav, .modal-backdrop, .modal-backdrop .search-dialog, .theme-ic, .hero-visual img { animation: none !important; } }
 .hero-divider>a { transition: transform .35s, background .35s; }
 .hero-divider>a:hover { background: var(--lime); color: #435721; transform: translateY(3px); }
