@@ -94,8 +94,7 @@
 .ai-modes button{flex:1;border:1px solid transparent;border-radius:7px;padding:7px;background:transparent;color:var(--muted);font-size:12px}
 .ai-modes button.active{background:var(--subtle);color:var(--green);border-color:var(--line)}
 .ai-mode-hint{font-size:11px;line-height:1.7;color:var(--muted);margin:9px 15px 0}
-.ai-action-status{padding:10px 14px;border-top:1px solid var(--line);background:var(--subtle);font-size:12px;line-height:1.7}
-.ai-action-status p{margin:0 0 7px}.ai-action-status>div{display:flex;gap:6px}.ai-action-status[data-state=error]{color:var(--text)}
+.ai-msg-controls{display:flex;gap:6px;width:fit-content;background:var(--subtle);border-radius:11px;padding:7px 10px;margin-top:2px}
 .ai-reply-stop{display:flex;justify-content:flex-end;padding:0 13px 8px}
 .ai-sources{margin:9px 0 0;font-size:11px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
 .ai-sources summary{cursor:pointer;color:var(--green);line-height:1.6}.ai-msg .ai-source-note{padding:7px 0;font-size:10px;color:var(--muted)}
@@ -107,5 +106,11 @@
 .assistant-toast{position:fixed;top:86px;left:50%;transform:translateX(-50%);z-index:111;pointer-events:none;display:flex;align-items:center;gap:9px;background:color-mix(in srgb,var(--surface) 92%,transparent);border:1px solid var(--line);border-radius:30px;padding:9px 18px;font-size:12px;color:var(--text);box-shadow:0 10px 34px #2c401512;backdrop-filter:blur(10px);animation:dialog-in .3s var(--motion-ease)}
 .assistant-toast .dot{width:8px;height:8px;border-radius:50%;background:linear-gradient(135deg,#22d3ee,#f472b6);animation:assistant-pulse 1.2s ease-in-out infinite}
 @keyframes assistant-pulse{50%{transform:scale(1.6);opacity:.55}}
-.prose .assistant-target{outline:2px solid var(--green);outline-offset:8px;border-radius:2px;background:color-mix(in srgb,var(--lime) 16%,transparent)}
+.assistant-target{outline:2px solid var(--green);outline-offset:8px;border-radius:6px;background:color-mix(in srgb,var(--lime) 16%,transparent)}
+.assistant-cursor{position:fixed;z-index:130;width:13px;height:13px;margin:-6.5px 0 0 -6.5px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px color-mix(in srgb,var(--lime) 55%,transparent),0 3px 12px #1d2b0e66;pointer-events:none}
+.assistant-cursor:before{content:'';position:absolute;inset:-11px;border:2px solid var(--green);border-radius:50%;opacity:0;transform:scale(.35)}
+.assistant-cursor.press:before{animation:assistant-ripple .55s ease-out}
+@keyframes assistant-ripple{0%{opacity:.95;transform:scale(.35)}100%{opacity:0;transform:scale(1.7)}}
+@media(pointer:coarse){.assistant-cursor{width:19px;height:19px;margin:-9.5px 0 0 -9.5px;background:color-mix(in srgb,var(--green) 40%,transparent);border:1.5px solid var(--green)}}
+@media(prefers-reduced-motion:reduce){.assistant-cursor{display:none}}
 @media(prefers-reduced-motion:reduce){.assistant-running-border:before,.assistant-running-border:after{animation:none}.assistant-toast .dot{animation:none}.ai-typing .spin{animation:none}}

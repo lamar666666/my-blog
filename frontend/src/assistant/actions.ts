@@ -1,5 +1,7 @@
-export type Action = {type:'search';query:string}|{type:'open_article';slug:string}|{type:'locate_heading';text:string}|{type:'set_theme';theme:'light'|'dark'}
+export type Action = {type:'search';query:string}|{type:'open_article';slug:string}|{type:'open_page';path:string}|{type:'locate_heading';text:string}|{type:'scroll_to';text:string}|{type:'set_theme';theme:'light'|'dark'}
 export interface ActionPlan { actions:Action[]; message:string }
+export const PAGE_PATHS=['/','/articles','/atlas','/projects','/notes','/about'] as const
+const PAGE_NAMES:Record<string,string>={'/':'首页','/articles':'文章列表','/atlas':'岛图','/projects':'项目','/notes':'随记','/about':'关于'}
 export type ActionState='idle'|'planning'|'running'|'paused'|'stopped'|'completed'|'error'
 const plain=(v:unknown):v is Record<string,unknown> => !!v && typeof v==='object' && !Array.isArray(v)
 export const validSlug=(slug:unknown):slug is string => typeof slug==='string' && /^[a-zA-Z0-9-]{1,160}$/.test(slug)
@@ -8,11 +10,13 @@ export function validatePlan(value:unknown):ActionPlan {
   if(!plain(value)||Object.keys(value).some(k=>!['actions','message'].includes(k))||typeof value.message!=='string'||value.message.length>500||!Array.isArray(value.actions)||value.actions.length>4) throw Error('页面操作计划格式无效')
   const actions:Action[]=value.actions.map(a=>{
     if(!plain(a))throw Error('页面操作指令无效')
-    const field=a.type==='search'?'query':a.type==='open_article'?'slug':a.type==='locate_heading'?'text':a.type==='set_theme'?'theme':''
+    const field=a.type==='search'?'query':a.type==='open_article'?'slug':a.type==='open_page'?'path':a.type==='locate_heading'?'text':a.type==='scroll_to'?'text':a.type==='set_theme'?'theme':''
     if(!field||Object.keys(a).length!==2||!Object.hasOwn(a,field))throw Error('不支持的页面操作')
     if(a.type==='search'&&bounded(a.query,200))return {type:'search',query:a.query}
     if(a.type==='open_article'&&validSlug(a.slug))return {type:'open_article',slug:a.slug}
+    if(a.type==='open_page'&&typeof a.path==='string'&&(PAGE_PATHS as readonly string[]).includes(a.path))return {type:'open_page',path:a.path}
     if(a.type==='locate_heading'&&bounded(a.text,160))return {type:'locate_heading',text:a.text}
+    if(a.type==='scroll_to'&&bounded(a.text,160))return {type:'scroll_to',text:a.text}
     if(a.type==='set_theme'&&(a.theme==='light'||a.theme==='dark'))return {type:'set_theme',theme:a.theme}
     throw Error('页面操作参数无效')
   })
@@ -81,6 +85,8 @@ export class ActionController {
 export function describeAction(a:Action) {
   if(a.type==='search')return `搜索「${a.query}」`
   if(a.type==='open_article')return `打开文章 ${a.slug}`
+  if(a.type==='open_page')return `打开${PAGE_NAMES[a.path]??'页面'}`
   if(a.type==='locate_heading')return `定位「${a.text}」`
+  if(a.type==='scroll_to')return `定位「${a.text}」`
   return a.theme==='dark'?'切换深色主题':'切换浅色主题'
 }

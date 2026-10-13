@@ -32,6 +32,7 @@ public class AiService {
     private static final int IP_LIMIT = 10;
     private static final int GLOBAL_DAILY_LIMIT = 300;
     private static final int ARTICLE_EXCERPT_CHARS = 3000;
+    private static final java.util.Set<String> PAGES = java.util.Set.of("/", "/articles", "/atlas", "/projects", "/notes", "/about");
 
     private final ArticleMapper mapper;
     private final dev.island.embedding.RetrievalService retrieval;
@@ -118,8 +119,15 @@ public class AiService {
             actions 最多 4 个，唯一允许的操作及字段：
             {"type":"search","query":"1-200字站内搜索词"}；
             {"type":"open_article","slug":"下方已发布文章slug"}；
+            {"type":"open_page","path":"固定页面之一 /articles /atlas /projects /notes /about /"}；
             {"type":"locate_heading","text":"1-160字标题文本"}；
+            {"type":"scroll_to","text":"1-160字页面区块文本"}；
             {"type":"set_theme","theme":"light或dark"}。
+            scroll_to 滑到页面内标题或区块（如项目名、下载区），须在 open_page/open_article 之后或已有文章上下文。
+            固定页面含义：/articles 文章列表，/atlas 岛图，/projects 项目，/notes 随记，/about 关于，/ 首页。
+            页面内容速查：/projects 有个人项目（含 Lamar Pet 桌面宠物的 Windows 下载入口与源码链接）和小游戏。
+            下载、项目、源码、游戏、工具类请求优先 open_page 对应页面，需要时再接 scroll_to 定位到具体区块；
+            search 仅用于查找文章内容。
             定位标题前必须先打开文章，或已有当前文章上下文。搜索会离开当前文章。
             只规划用户明确要求的操作。禁止外部链接、管理、账号、写入、脚本或任意代码。
             无法完成时返回空 actions 并说明原因。禁止添加其他字段。
@@ -139,13 +147,16 @@ public class AiService {
             if (!(root.get("actions") instanceof List<?> commands) || commands.size() > 4) throw new IllegalArgumentException();
             java.util.Set<String> slugs = catalog.stream().filter(a -> Boolean.TRUE.equals(a.published)).map(a -> a.slug).collect(java.util.stream.Collectors.toSet());
             boolean hasArticle = currentArticle != null && slugs.contains(currentArticle);
+            boolean pageOpened = false;
             List<Map<String, String>> validated = new ArrayList<>();
             for (Object command : commands) {
                 if (!(command instanceof Map<?, ?> action) || !(action.get("type") instanceof String type)) throw new IllegalArgumentException();
                 String field = switch (type) {
                     case "search" -> "query";
                     case "open_article" -> "slug";
+                    case "open_page" -> "path";
                     case "locate_heading" -> "text";
+                    case "scroll_to" -> "text";
                     case "set_theme" -> "theme";
                     default -> throw new IllegalArgumentException();
                 };
@@ -157,7 +168,9 @@ public class AiService {
                         if (!value.matches("[a-zA-Z0-9-]{1,160}") || !slugs.contains(value)) throw new IllegalArgumentException();
                         hasArticle = true;
                     }
+                    case "open_page" -> { if (!PAGES.contains(value)) throw new IllegalArgumentException(); hasArticle = false; pageOpened = true; }
                     case "locate_heading" -> { if (!hasArticle) throw new IllegalArgumentException(); }
+                    case "scroll_to" -> { if (!hasArticle && !pageOpened) throw new IllegalArgumentException(); }
                     case "set_theme" -> { if (!java.util.Set.of("light", "dark").contains(value)) throw new IllegalArgumentException(); }
                     default -> throw new IllegalArgumentException();
                 }
