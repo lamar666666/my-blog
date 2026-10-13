@@ -47,10 +47,9 @@ body { background: var(--bg); color: var(--text); transition: background-color .
 .theme-button svg { transition: transform .6s var(--motion-ease); }
 .theme-button:hover svg { transform: rotate(22deg); }
 
-.page-enter-active { transition: opacity .35s var(--motion-ease), transform .45s var(--motion-ease); }
-.page-leave-active { transition: opacity .12s ease, transform .12s ease; }
-.page-enter-from { opacity: 0; transform: translateY(14px); }
-.page-leave-to { opacity: 0; transform: translateY(-5px); }
+@keyframes page-in { from { opacity: 0; transform: translateY(14px); } }
+.page-view { animation: page-in .4s var(--motion-ease); }
+@media (prefers-reduced-motion: reduce) { .page-view { animation: none; } }
 .reveal-ready { transition: opacity .75s var(--motion-ease), transform .85s var(--motion-ease); transition-delay: var(--reveal-delay, 0ms); }
 .reveal-ready:not(.is-revealed) { opacity: 0; transform: translateY(25px); }
 .reveal-ready.is-revealed { opacity: 1; }
@@ -70,9 +69,17 @@ body { background: var(--bg); color: var(--text); transition: background-color .
 .hero-orbit:before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: #8caf45; box-shadow: 0 0 18px #add96666; position: absolute; left: 50%; top: -3px; }
 .orbit-two { left: 10%; top: 19%; width: 82%; height: 63%; border-style: dashed; border-color: #88a6431c; animation-duration: 55s; animation-direction: reverse; }
 .orbit-two:before { width: 3px; height: 3px; }
-.hero-image-enter-active { transition: opacity .35s ease; }
-.hero-image-leave-active { transition: opacity .13s ease; }
-.hero-image-enter-from, .hero-image-leave-to { opacity: 0 !important; }
+@keyframes menu-in { from { opacity: 0; transform: translateY(-10px); } }
+@keyframes modal-in { from { opacity: 0; } }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(-14px) scale(.97); } }
+@keyframes theme-ic { from { opacity: 0; transform: rotate(-80deg) scale(.5); } }
+@keyframes hero-swap { from { opacity: 0; } }
+.mobile-nav { animation: menu-in .3s var(--motion-ease); }
+.modal-backdrop { animation: modal-in .2s ease; }
+.modal-backdrop .search-dialog { animation: dialog-in .4s var(--motion-ease); }
+.theme-ic { animation: theme-ic .2s ease; }
+.hero-visual img { animation: hero-swap .35s ease; }
+@media (prefers-reduced-motion: reduce) { .mobile-nav, .modal-backdrop, .modal-backdrop .search-dialog, .theme-ic, .hero-visual img { animation: none !important; } }
 .hero-divider>a { transition: transform .35s, background .35s; }
 .hero-divider>a:hover { background: var(--lime); color: #435721; transform: translateY(3px); }
 .hero-caption { position: relative; }
@@ -123,15 +130,6 @@ body { background: var(--bg); color: var(--text); transition: background-color .
 .motion-card { transition-property: transform, opacity, box-shadow, border-color, background; }
 .panel.reveal-ready:not(.motion-card) { transition-property: opacity, transform, background, border-color, box-shadow; transition-duration: .75s, .85s, .3s, .3s, .3s; }
 .search-dialog { box-shadow: 0 30px 100px #1b33152b; }
-.modal-enter-active, .modal-leave-active { transition: opacity .2s ease; }
-.modal-enter-active .search-dialog, .modal-leave-active .search-dialog { transition: transform .4s var(--motion-ease), opacity .25s; }
-.modal-enter-from, .modal-leave-to { opacity: 0; }
-.modal-enter-from .search-dialog, .modal-leave-to .search-dialog { transform: translateY(-14px) scale(.97); opacity: 0; }
-.menu-enter-active, .menu-leave-active { transition: opacity .2s, transform .3s var(--motion-ease); }
-.menu-enter-from, .menu-leave-to { opacity: 0; transform: translateY(-10px); }
-.theme-icon-enter-active, .theme-icon-leave-active { transition: transform .2s, opacity .15s; }
-.theme-icon-enter-from { opacity: 0; transform: rotate(-80deg) scale(.5); }
-.theme-icon-leave-to { opacity: 0; transform: rotate(80deg) scale(.5); }
 .reading-progress { z-index: 60; }
 .prose { position: relative; }
 
@@ -199,7 +197,6 @@ body { background: var(--bg); color: var(--text); transition: background-color .
   .reveal-ready, .reveal-ready:not(.is-revealed) { opacity: 1 !important; transform: none !important; }
   .hero-visual, .motion-card, .article-card.motion-card:hover { transform: none !important; }
   .ambient-particle, .hero-orbit, .motif-ring { animation: none !important; }
-  .page-enter-from, .page-leave-to { opacity: 1; transform: none; }
   .card-art img, .motion-card:hover .card-art img { transform: none !important; }
   .header-frame { animation: none !important; }
   .card-explore { transition: none !important; }

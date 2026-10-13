@@ -34,7 +34,6 @@ watch(() => chat.article, slug => { if (slug) msgs.value.push({role:'assistant',
 </script>
 <template>
   <div v-if="!route.path.startsWith('/admin')" class="ai-chat">
-    <Transition name="chat">
       <section v-if="chat.open" class="ai-panel panel" role="dialog" aria-label="AI 问答">
         <header class="section-line"><div><h3>孤岛助手</h3><p class="muted">问文章、问技术，聊 AI 应用</p></div><div class="ai-tools"><button class="icon-button" aria-label="清空对话" @click="reset"><Trash2 :size="17"/></button><button class="icon-button" aria-label="关闭对话" @click="chat.open=false"><X :size="19"/></button></div></header>
         <div v-if="chat.article" class="ai-context"><BookOpen :size="13"/><span>上下文：《{{ chat.articleTitle }}》</span><button class="ctx-clear" @click="chat.clearArticle">×</button></div>
@@ -53,7 +52,6 @@ watch(() => chat.article, slug => { if (slug) msgs.value.push({role:'assistant',
           <button type="submit" class="icon-button" aria-label="发送" :disabled="pending||!input.trim()"><SendHorizonal :size="18"/></button>
         </form>
       </section>
-    </Transition>
     <button class="ai-fab" :aria-label="chat.open?'关闭 AI 助手':'打开 AI 助手'" @click="chat.open=!chat.open"><X v-if="chat.open" :size="22"/><Bot v-else :size="23"/></button>
   </div>
 </template>
