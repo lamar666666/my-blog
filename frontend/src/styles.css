@@ -89,3 +89,19 @@
 .mermaid-rendered svg{max-width:100%;height:auto}
 .mermaid-error{color:#c0392b;font-size:12px}
 .search-snippet mark{background:#d9f58a;color:#2f4213;border-radius:2px;padding:0 1px}
+/* Assistant controls share the site's green palette in both themes. */
+.ai-modes{display:flex;gap:5px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.ai-modes button{flex:1;border:1px solid transparent;border-radius:7px;padding:7px;background:transparent;color:var(--muted);font-size:12px}
+.ai-modes button.active{background:var(--subtle);color:var(--green);border-color:var(--line)}
+.ai-mode-hint{font-size:11px;line-height:1.7;color:var(--muted);margin:9px 15px 0}
+.ai-action-status{padding:10px 14px;border-top:1px solid var(--line);background:var(--subtle);font-size:12px;line-height:1.7}
+.ai-action-status p{margin:0 0 7px}.ai-action-status>div{display:flex;gap:6px}.ai-action-status[data-state=error]{color:var(--text)}
+.ai-reply-stop{display:flex;justify-content:flex-end;padding:0 13px 8px}
+.ai-sources{margin:9px 0 0;font-size:11px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
+.ai-sources summary{cursor:pointer;color:var(--green);line-height:1.6}.ai-msg .ai-source-note{padding:7px 0;font-size:10px;color:var(--muted)}
+.ai-source{border-top:1px solid var(--line);padding:7px 0}.ai-source a{color:var(--green);text-decoration:underline}.ai-msg .ai-source p{padding:5px 0 0;font-size:11px;line-height:1.7;white-space:pre-wrap}
+@property --assistant-angle{syntax:'<angle>';initial-value:0deg;inherits:false}
+.assistant-running-border{position:fixed;inset:0;z-index:110;pointer-events:none;border:2px solid transparent;border-image:conic-gradient(from var(--assistant-angle),#cef76c,#5e852b,#f1ffb7,#91c740,#cef76c) 1;box-shadow:inset 0 0 9px #a8db4b25;animation:assistant-border-orbit 3s linear infinite}
+@keyframes assistant-border-orbit{to{--assistant-angle:360deg}}
+.prose .assistant-target{outline:2px solid var(--green);outline-offset:8px;border-radius:2px;background:color-mix(in srgb,var(--lime) 16%,transparent)}
+@media(prefers-reduced-motion:reduce){.assistant-running-border{animation:none}.ai-typing .spin{animation:none}}

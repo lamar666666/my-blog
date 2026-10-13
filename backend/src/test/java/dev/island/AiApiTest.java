@@ -54,4 +54,14 @@ public class AiApiTest {
         mvc.perform(post("/api/ai/chat").with(csrf()).with(ip("10.23.0.1")).contentType("application/json").content(body("测试限流")))
             .andExpect(status().isTooManyRequests());
     }
+    @Test void actionPlannerRequiresCsrfAndValidatesInputBeforeKeyCheck() throws Exception {
+        mvc.perform(post("/api/ai/actions").contentType("application/json").content("{\"message\":\"切换深色模式\"}"))
+            .andExpect(status().isForbidden());
+        mvc.perform(post("/api/ai/actions").with(csrf()).contentType("application/json").content("{\"message\":\"" + "长".repeat(501) + "\"}"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/ai/actions").with(csrf()).contentType("application/json").content("{\"message\":\"打开文章\",\"article\":\"https://example.com\"}"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/ai/actions").with(csrf()).with(ip("10.25.0.1")).contentType("application/json").content("{\"message\":\"切换深色模式\"}"))
+            .andExpect(status().isServiceUnavailable());
+    }
 }

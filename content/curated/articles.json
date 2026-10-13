@@ -1,10 +1,10 @@
-﻿[
+[
   {
     "slug": "building-ai-assistant",
-    "title": "给博客接一个 AI 助手：接口、限流与上下文",
-    "excerpt": "说明站内 AI 问答的接口设计、文章上下文注入、限流与安全边界，以及为什么没上向量库。",
+    "title": "博客 AI 助手：知识检索、流式回答与页面操作",
+    "excerpt": "实现真实检索进度与正文来源，使用结构化指令完成站内导航，并处理手动接管、取消和执行校验。",
     "category": "工程实践",
-    "tags": "AI 应用,Spring Boot,LLM",
+    "tags": "AI 应用,Spring Boot,Vue,SSE",
     "cover": "/images/covers/ai-chat-feature.jpg",
     "featured": true,
     "file": "ai-chat-feature.md"

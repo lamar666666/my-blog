@@ -1,0 +1,80 @@
+package dev.island.ai;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import dev.island.article.Article;
+import dev.island.article.ArticleMapper;
+import dev.island.embedding.RetrievalService;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.ObjectMapper;
+
+class AssistantServiceTest {
+    final ArticleMapper mapper = mock(ArticleMapper.class);
+    final RetrievalService retrieval = mock(RetrievalService.class);
+    final AiService service = new AiService(mapper, retrieval, new ObjectMapper(), "test", "http://localhost", "test", 600);
+    Article article(String slug) {
+        Article a = new Article(); a.slug = slug; a.title = "Title " + slug;
+        a.content = "Body " + slug; a.excerpt = "Summary " + slug; a.published = true; return a;
+    }
+    @Test void pinnedSourceIsFirstAndMetadataEqualsTheSuppliedBodyExcerpts() {
+        Article a = article("first"), b = article("second"), pinned = article("pinned");
+        pinned.content = "p".repeat(3100);
+        when(mapper.selectList(any())).thenReturn(List.of(a, b, pinned));
+        when(retrieval.rank(anyString(), anyList())).thenReturn(List.of(Map.entry(a, 90), Map.entry(b, 80)));
+        var prepared = service.prepare(List.of(new AiController.Message("user", "question")), "test", "pinned");
+        assertEquals(List.of("pinned", "first"), prepared.related().stream().map(AiService.Related::slug).toList());
+        assertEquals("p".repeat(3000) + "…", prepared.related().get(0).excerpt());
+        String prompt = prepared.payload().get(0).get("content").toString();
+        for (var source : prepared.related()) assertTrue(prompt.contains(source.excerpt()));
+        assertFalse(prompt.contains("Body second"));
+    }
+    @Test void validatesOnlyPublishedNavigationAndOrderedHeadingContext() {
+        var catalog = List.of(article("known"));
+        var plan = service.validateActions("{\"actions\":[{\"type\":\"open_article\",\"slug\":\"known\"},{\"type\":\"locate_heading\",\"text\":\"Setup\"},{\"type\":\"set_theme\",\"theme\":\"dark\"}],\"message\":\"Ready\"}", catalog, null);
+        assertEquals(3, plan.actions().size());
+        assertEquals("known", plan.actions().get(0).get("slug"));
+        assertThrows(ResponseStatusException.class, () -> service.validateActions("{\"actions\":[{\"type\":\"open_article\",\"slug\":\"draft\"}],\"message\":\"x\"}", catalog, null));
+        assertThrows(ResponseStatusException.class, () -> service.validateActions("{\"actions\":[{\"type\":\"locate_heading\",\"text\":\"Setup\"}],\"message\":\"x\"}", catalog, null));
+        assertEquals(1, service.validateActions("{\"actions\":[{\"type\":\"locate_heading\",\"text\":\"Setup\"}],\"message\":\"x\"}", catalog, "known").actions().size());
+    }
+    @Test void rejectsUnsafeCommandsUnknownFieldsAndExcessivePlans() {
+        var catalog = List.of(article("known"));
+        for (String action : List.of("{\"type\":\"javascript\",\"code\":\"alert(1)\"}", "{\"type\":\"open_article\",\"slug\":\"https://evil.test\"}", "{\"type\":\"search\",\"query\":\"ok\",\"url\":\"https://evil.test\"}", "{\"type\":\"set_theme\",\"theme\":\"auto\"}", "{\"type\":\"search\",\"query\":\"\"}", "{\"type\":\"search\",\"query\":\"" + "x".repeat(201) + "\"}")) {
+            assertThrows(ResponseStatusException.class, () -> service.validateActions("{\"actions\":[" + action + "],\"message\":\"x\"}", catalog, null), action);
+        }
+        String action = "{\"type\":\"search\",\"query\":\"ok\"}";
+        assertThrows(ResponseStatusException.class, () -> service.validateActions("{\"actions\":[" + String.join(",", java.util.Collections.nCopies(5, action)) + "],\"message\":\"x\"}", catalog, null));
+        assertThrows(ResponseStatusException.class, () -> service.validateActions("{\"actions\":[],\"message\":\"x\",\"script\":\"x\"}", catalog, null));
+    }
+    @Test void plannerUsesStructuredModelResponseAndSharesChatRateLimit() throws Exception {
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        var requestBody = new java.util.concurrent.atomic.AtomicReference<String>();
+        ObjectMapper json = new ObjectMapper();
+        server.createContext("/chat/completions", exchange -> {
+            requestBody.set(new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            String plan = "{\"actions\":[{\"type\":\"open_article\",\"slug\":\"known\"}],\"message\":\"打开文章\"}";
+            byte[] response = json.writeValueAsString(Map.of("choices", List.of(Map.of("message", Map.of("content", plan))))).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, response.length);
+            try (var output = exchange.getResponseBody()) { output.write(response); }
+        });
+        server.start();
+        try {
+            when(mapper.selectList(any())).thenReturn(List.of(article("known")));
+            AiService planner = new AiService(mapper, retrieval, json, "key", "http://127.0.0.1:" + server.getAddress().getPort(), "test", 600);
+            var plan = planner.planActions("打开文章", "ip", null);
+            assertEquals("known", plan.actions().get(0).get("slug"));
+            var sent = json.readTree(requestBody.get());
+            assertEquals("json_object", sent.path("response_format").path("type").asText());
+            assertTrue(sent.path("messages").path(0).path("content").asText().contains("known"));
+            for (int i = 0; i < 9; i++) planner.validateChat(List.of(new AiController.Message("user", "x")), "ip");
+            var failure = assertThrows(ResponseStatusException.class, () -> planner.planActions("切换主题", "ip", null));
+            assertEquals(429, failure.getStatusCode().value());
+        } finally { server.stop(0); }
+    }
+}

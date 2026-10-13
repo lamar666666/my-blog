@@ -9,7 +9,7 @@ export async function request<T>(path:string, options:RequestInit = {}):Promise<
   const headers = new Headers(options.headers)
   if (options.body && !(options.body instanceof FormData)) headers.set('Content-Type', 'application/json')
   if (options.method && options.method !== 'GET') {
-    if (!csrf) { const res = await fetch('/api/auth/csrf', {credentials:'same-origin'}); if(!res.ok) throw new Error('无法获取安全令牌'); csrf = await res.json() }
+    if (!csrf) { const res = await fetch('/api/auth/csrf', {credentials:'same-origin', signal:options.signal}); if(!res.ok) throw new Error('无法获取安全令牌'); csrf = await res.json() }
     if (csrf) headers.set(csrf.headerName, csrf.token)
   }
   const response = await fetch('/api' + path, {...options, headers, credentials:'same-origin'})
@@ -21,11 +21,11 @@ export async function request<T>(path:string, options:RequestInit = {}):Promise<
   if(response.status === 204) { if(path.includes('logout')) csrf=null; return undefined as T }
   return response.json()
 }
-export async function postStream(path:string, body:unknown):Promise<ReadableStream<Uint8Array>> {
-  if (!csrf) { const res = await fetch('/api/auth/csrf', {credentials:'same-origin'}); if(!res.ok) throw new Error('无法获取安全令牌'); csrf = await res.json() }
+export async function postStream(path:string, body:unknown, signal?:AbortSignal):Promise<ReadableStream<Uint8Array>> {
+  if (!csrf) { const res = await fetch('/api/auth/csrf', {credentials:'same-origin', signal}); if(!res.ok) throw new Error('无法获取安全令牌'); csrf = await res.json() }
   const headers = new Headers({'Content-Type':'application/json'})
   if (csrf) headers.set(csrf.headerName, csrf.token)
-  const response = await fetch('/api' + path, {method:'POST', headers, body:JSON.stringify(body), credentials:'same-origin'})
+  const response = await fetch('/api' + path, {method:'POST', headers, body:JSON.stringify(body), credentials:'same-origin', signal})
   if (!response.ok) {
     if(response.status === 403) csrf = null
     const data = await response.json().catch(() => ({}))
