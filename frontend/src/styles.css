@@ -36,7 +36,18 @@
 .ai-msg.user{align-self:flex-end}
 .ai-msg.user p{background:var(--lime);color:#253319;border-bottom-right-radius:4px}
 .ai-msg.assistant{align-self:flex-start}
-.ai-msg.assistant p{background:var(--subtle);border-bottom-left-radius:4px}
+.ai-msg.assistant .ai-md{background:var(--subtle);border-bottom-left-radius:4px;padding:9px 13px}
+.ai-md{font-size:12px;line-height:1.8;word-break:break-word}
+.ai-md p{margin:0 0 8px}
+.ai-md p:last-child{margin-bottom:0}
+.ai-md ul,.ai-md ol{margin:4px 0 8px;padding-left:18px}
+.ai-md li{margin:2px 0}
+.ai-md code{background:color-mix(in srgb,var(--green) 14%,transparent);padding:1px 5px;border-radius:4px;font-size:11px}
+.ai-md pre{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:9px 11px;overflow-x:auto;margin:6px 0}
+.ai-md pre code{background:transparent;padding:0}
+.ai-md a{color:var(--green);text-decoration:underline}
+.ai-md strong{font-weight:600}
+.ai-tools{display:flex;gap:2px}
 .ai-typing{display:inline-flex;align-items:center;gap:7px;color:var(--muted)}
 .spin{animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -44,7 +55,7 @@
 .ai-related a{font-size:11px;color:var(--green);display:flex;gap:5px;align-items:baseline}
 .ai-related a:before{content:'›';flex-shrink:0}
 .ai-input{display:flex;align-items:center;gap:8px;padding:11px 13px;border-top:1px solid var(--line)}
-.ai-input input{flex:1;min-width:0;font-size:12px;padding:9px 12px}
+.ai-input textarea{flex:1;min-width:0;font-size:12px;padding:9px 12px;resize:none;max-height:110px;line-height:1.6}
 .chat-enter-active,.chat-leave-active{transition:opacity .2s,transform .25s}
 .chat-enter-from,.chat-leave-to{opacity:0;transform:translateY(14px) scale(.97)}
 @media(max-width:560px){.ai-chat{right:16px;bottom:16px}.ai-panel{width:calc(100vw - 32px)}.ai-fab{width:48px;height:48px}}

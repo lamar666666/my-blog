@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { ref, nextTick, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { Bot, X, SendHorizonal, LoaderCircle } from '@lucide/vue'
+import { Bot, X, SendHorizonal, LoaderCircle, Trash2 } from '@lucide/vue'
 import { request } from '../api'
+import { renderMarkdown } from '../markdown'
 interface Related { slug:string; title:string }
 interface Msg { role:'user'|'assistant'; text:string; related?:Related[] }
 const route = useRoute()
 const open = ref(false), pending = ref(false), input = ref('')
-const msgs = ref<Msg[]>([{role:'assistant',text:'你好，我是孤岛的站内助手。可以问我关于本站文章、全栈开发或 AI 应用的问题。'}])
+const greeting: Msg = {role:'assistant',text:'你好，我是孤岛的站内助手。可以问我关于本站文章、全栈开发或 AI 应用的问题。'}
+const msgs = ref<Msg[]>([{...greeting}])
 const list = ref<HTMLElement>()
 interface ChatResponse { reply:string; related:Related[] }
 async function send() {
@@ -15,11 +17,15 @@ async function send() {
   if (!text || pending.value) return
   msgs.value.push({role:'user',text}); input.value=''; pending.value=true
   try {
-    const res = await request<ChatResponse>('/ai/chat',{method:'POST',body:JSON.stringify({message:text})})
+    const history = msgs.value.slice(-10).map(m => ({role:m.role,content:m.text}))
+    const res = await request<ChatResponse>('/ai/chat',{method:'POST',body:JSON.stringify({messages:history})})
     msgs.value.push({role:'assistant',text:res.reply,related:res.related})
   } catch (e) { msgs.value.push({role:'assistant',text:(e as Error).message}) }
   finally { pending.value=false }
 }
+function reset() { msgs.value=[{...greeting}] }
+function grow(e:Event) { const el=e.target as HTMLTextAreaElement; el.style.height='auto'; el.style.height=Math.min(el.scrollHeight,110)+'px' }
+const html = (m:Msg) => renderMarkdown(m.text)
 watch(() => msgs.value.length, async () => { await nextTick(); list.value?.scrollTo({top:list.value.scrollHeight}) })
 watch(open, async v => { if (v) { await nextTick(); list.value?.scrollTo({top:list.value.scrollHeight}) } })
 </script>
@@ -27,10 +33,11 @@ watch(open, async v => { if (v) { await nextTick(); list.value?.scrollTo({top:li
   <div v-if="!route.path.startsWith('/admin')" class="ai-chat">
     <Transition name="chat">
       <section v-if="open" class="ai-panel panel" role="dialog" aria-label="AI 问答">
-        <header class="section-line"><div><h3>孤岛助手</h3><p class="muted">问文章、问技术，聊 AI 应用</p></div><button class="icon-button" aria-label="关闭对话" @click="open=false"><X :size="19"/></button></header>
+        <header class="section-line"><div><h3>孤岛助手</h3><p class="muted">问文章、问技术，聊 AI 应用</p></div><div class="ai-tools"><button class="icon-button" aria-label="清空对话" @click="reset"><Trash2 :size="17"/></button><button class="icon-button" aria-label="关闭对话" @click="open=false"><X :size="19"/></button></div></header>
         <div ref="list" class="ai-msgs">
           <div v-for="(m,i) in msgs" :key="i" class="ai-msg" :class="m.role">
-            <p>{{ m.text }}</p>
+            <div v-if="m.role==='assistant'" class="ai-md" v-html="html(m)"></div>
+            <p v-else>{{ m.text }}</p>
             <div v-if="m.related?.length" class="ai-related">
               <RouterLink v-for="r in m.related" :key="r.slug" :to="'/articles/'+r.slug" @click="open=false">{{ r.title }}</RouterLink>
             </div>
@@ -38,7 +45,7 @@ watch(open, async v => { if (v) { await nextTick(); list.value?.scrollTo({top:li
           <div v-if="pending" class="ai-msg assistant"><p class="ai-typing"><LoaderCircle :size="15" class="spin"/>思考中</p></div>
         </div>
         <form class="ai-input" @submit.prevent="send">
-          <input v-model="input" maxlength="300" placeholder="输入问题，回车发送" :disabled="pending">
+          <textarea v-model="input" rows="1" maxlength="500" placeholder="输入问题，回车发送" :disabled="pending" @keydown.enter.exact.prevent="send" @input="grow"></textarea>
           <button type="submit" class="icon-button" aria-label="发送" :disabled="pending||!input.trim()"><SendHorizonal :size="18"/></button>
         </form>
       </section>
