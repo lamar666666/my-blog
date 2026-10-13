@@ -80,6 +80,14 @@ class BlogApiTest {
         var file = new org.springframework.mock.web.MockMultipartFile("file", "broken.webp", "image/webp", "RIFF0000WEBPX".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
         mvc.perform(multipart("/api/admin/images").file(file).with(user("admin").roles("ADMIN")).with(csrf())).andExpect(status().isBadRequest());
     }
+    @Test void relatedArticlesExcludeSelfAndStayPublic() throws Exception {
+        mvc.perform(get("/api/articles/building-my-island/related"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(org.hamcrest.Matchers.lessThanOrEqualTo(3)))
+            .andExpect(jsonPath("$[*].slug").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("building-my-island"))))
+            .andExpect(jsonPath("$[*].content").value(org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is(""))));
+        mvc.perform(get("/api/articles/missing-slug/related")).andExpect(status().isNotFound());
+    }
     @Test void listReportsReadingTimeBasedOnFullArticleContent() throws Exception {
         var json = new tools.jackson.databind.ObjectMapper();
         var input = java.util.Map.of("title", "阅读时长测试文章", "slug", "duration-test", "excerpt", "很短的摘要", "content", "正文".repeat(1201), "category", "工程实践", "tags", "", "cover", "", "published", true, "featured", false);

@@ -1,4 +1,7 @@
-export interface Article { id:number; title:string; slug:string; excerpt:string; content:string; category:string; tags:string; cover:string; published:boolean; featured:boolean; createdAt:string; updatedAt:string; publishedAt:string|null; readingMinutes?:number }
+export interface Article { id:number; title:string; slug:string; excerpt:string; aiSummary?:string; content:string; category:string; tags:string; cover:string; published:boolean; featured:boolean; createdAt:string; updatedAt:string; publishedAt:string|null; readingMinutes?:number; views?:number }
+export interface StatsPoint { date:string; pv:number; uv:number }
+export interface StatsTop { slug:string; title:string; views:number }
+export interface Stats { todayPv:number; todayUv:number; daily:StatsPoint[]; top:StatsTop[] }
 export interface ArticlePage { items:Article[]; total:number; page:number; size:number }
 let csrf: {token:string; headerName:string}|null = null
 export async function request<T>(path:string, options:RequestInit = {}):Promise<T> {
@@ -16,6 +19,9 @@ export async function request<T>(path:string, options:RequestInit = {}):Promise<
   }
   if(response.status === 204) { if(path.includes('logout')) csrf=null; return undefined as T }
   return response.json()
+}
+export function track(path:string) {
+  request('/track',{method:'POST',body:JSON.stringify({path})}).catch(()=>{})
 }
 export const dateLabel = (value:string|null) => value ? new Date(value).toLocaleDateString('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit'}).replaceAll('/','.') : '草稿'
 export const readingTime = (a:Article) => a.readingMinutes ?? Math.max(2,Math.ceil(a.content.length/400))

@@ -26,7 +26,7 @@ public class SecurityConfig {
         return http.authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/**").permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/ai/chat").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/ai/chat", "/api/track").permitAll()
                 .requestMatchers("/api/auth/login", "/api/auth/logout", "/error").permitAll()
                 .anyRequest().denyAll())
             .csrf(csrf -> csrf.csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))

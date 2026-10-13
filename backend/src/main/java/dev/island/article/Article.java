@@ -11,6 +11,7 @@ public class Article {
     public String title;
     public String slug;
     public String excerpt;
+    public String aiSummary;
     public String content;
     public String category;
     public String tags;
@@ -22,4 +23,6 @@ public class Article {
     public LocalDateTime publishedAt;
     @TableField(exist = false)
     public Integer readingMinutes;
+    @TableField(exist = false)
+    public Long views;
 }

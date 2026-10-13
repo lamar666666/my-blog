@@ -15,6 +15,7 @@ public class ArticleController {
         return service.list(q, category, page, size, false, featured);
     }
     @GetMapping("/articles/{slug}") public Article article(@PathVariable String slug) { return service.publicArticle(slug); }
+    @GetMapping("/articles/{slug}/related") public List<Article> related(@PathVariable String slug) { return service.related(slug); }
     @GetMapping("/categories") public List<String> categories() { return service.categories(); }
     @GetMapping("/admin/articles")
     public ArticleService.ArticlePage adminArticles(@RequestParam(required=false) String q, @RequestParam(defaultValue="1") int page, @RequestParam(defaultValue="30") int size) { return service.list(q, null, page, size, true, false); }

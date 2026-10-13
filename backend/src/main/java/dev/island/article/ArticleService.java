@@ -1,10 +1,13 @@
 package dev.island.article;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import dev.island.ai.ArticleSummaryService;
+import dev.island.stats.StatsService;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -18,8 +21,12 @@ public class ArticleService {
     private final StringRedisTemplate redis;
     private final ObjectMapper json;
     private final boolean cacheEnabled;
-    public ArticleService(ArticleMapper mapper, StringRedisTemplate redis, ObjectMapper json, @Value("${app.cache-enabled}") boolean cacheEnabled) {
+    private final StatsService stats;
+    private final ArticleSummaryService summaries;
+    public ArticleService(ArticleMapper mapper, StringRedisTemplate redis, ObjectMapper json, @Value("${app.cache-enabled}") boolean cacheEnabled,
+                          StatsService stats, @Lazy ArticleSummaryService summaries) {
         this.mapper = mapper; this.redis = redis; this.json = json; this.cacheEnabled = cacheEnabled;
+        this.stats = stats; this.summaries = summaries;
     }
     public record ArticlePage(List<Article> items, long total, int page, int size) {}
     public ArticlePage list(String query, String category, int page, int size, boolean admin, boolean featured) {
@@ -49,6 +56,7 @@ public class ArticleService {
                     Article cachedArticle = json.readValue(cached, Article.class);
                     if (result.updatedAt.equals(cachedArticle.updatedAt)) {
                         cachedArticle.readingMinutes = readingMinutes(cachedArticle);
+                        cachedArticle.views = stats.views(slug);
                         return cachedArticle;
                     }
                 }
@@ -59,7 +67,24 @@ public class ArticleService {
             try { redis.opsForValue().set("island:article:" + slug, json.writeValueAsString(result), Duration.ofMinutes(5)); }
             catch (Exception ignored) { /* MySQL is authoritative. */ }
         }
+        result.views = stats.views(result.slug);
         return result;
+    }
+    public List<Article> related(String slug) {
+        Article source = mapper.selectOne(new QueryWrapper<Article>().eq("slug", slug).eq("published", true));
+        if (source == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "文章不存在或尚未发布");
+        List<Article> published = mapper.selectList(new QueryWrapper<Article>().eq("published", true).orderByDesc("published_at"));
+        String query = source.title + " " + source.tags + " " + source.category + " " + source.excerpt;
+        return TextMatch.ranked(published, query).stream()
+            .filter(e -> e.getValue() > 0 && !e.getKey().id.equals(source.id))
+            .limit(3)
+            .map(e -> {
+                Article a = e.getKey();
+                a.readingMinutes = readingMinutes(a);
+                a.content = "";
+                return a;
+            })
+            .toList();
     }
     public List<String> categories() {
         return mapper.selectList(new QueryWrapper<Article>().select("category").eq("published", true).groupBy("category")).stream().map(a -> a.category).sorted().toList();
@@ -73,6 +98,7 @@ public class ArticleService {
     public Article save(Long id, ArticleInput input) {
         Article a = id == null ? new Article() : find(id);
         String oldSlug = a.slug;
+        String oldContent = a.content;
         LocalDateTime now = LocalDateTime.now();
         if (id == null) a.createdAt = now;
         if (input.published() && (a.publishedAt == null || !Boolean.TRUE.equals(a.published))) a.publishedAt = now;
@@ -82,6 +108,8 @@ public class ArticleService {
         if (!a.cover.isBlank() && !a.cover.startsWith("/api/images/") && !a.cover.startsWith("/images/")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "封面请使用本站上传的图片");
         if (id == null) mapper.insert(a); else mapper.updateById(a);
         invalidate(oldSlug); invalidate(a.slug);
+        if (Boolean.TRUE.equals(a.published) && (a.aiSummary == null || a.aiSummary.isBlank() || !a.content.equals(oldContent)))
+            summaries.generate(a.id);
         return a;
     }
     @Transactional

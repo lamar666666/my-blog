@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import dev.island.ai.AiController.Message;
 import dev.island.article.Article;
 import dev.island.article.ArticleMapper;
+import dev.island.article.TextMatch;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -11,10 +12,8 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.slf4j.Logger;
@@ -72,7 +71,7 @@ public class AiService {
         if (apiKey.isBlank()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "AI 助手还没接入模型服务，站长正在配置中");
 
         List<Article> articles = mapper.selectList(new QueryWrapper<Article>().eq("published", true).orderByDesc("published_at"));
-        List<Map.Entry<Article, Integer>> ranking = scored(articles, last.content());
+        List<Map.Entry<Article, Integer>> ranking = TextMatch.ranked(articles, last.content());
         List<Article> matched = ranking.stream().filter(e -> e.getValue() > 0).limit(2).map(Map.Entry::getKey).toList();
         String reply = ask(systemPrompt(articles, matched), messages);
         List<Related> related = ranking.stream().filter(e -> e.getValue() > 0).limit(3)
@@ -112,10 +111,24 @@ public class AiService {
         return prompt.toString();
     }
 
+    public String summarize(String title, String content) {
+        if (apiKey.isBlank()) return null;
+        String clipped = content == null ? "" : content.substring(0, Math.min(6000, content.length()));
+        try {
+            return call(List.of(
+                Map.of("role", "system", "content", "你是中文技术博客的编辑，为文章写一段 80-120 字的中文摘要：直接写内容要点，只输出摘要正文，不要标题、列表或「本文」开头的套话。"),
+                Map.of("role", "user", "content", "标题：" + title + "\n\n" + clipped)), 300);
+        } catch (RuntimeException e) { log.warn("ai summary failed: {}", e.toString()); return null; }
+    }
+
     private String ask(String system, List<Message> history) {
-        List<Map<String, String>> payload = new ArrayList<>();
+        List<Map<String, Object>> payload = new ArrayList<>();
         payload.add(Map.of("role", "system", "content", system));
         for (Message m : history) payload.add(Map.of("role", m.role(), "content", m.content()));
+        return call(payload, maxTokens);
+    }
+
+    private String call(List<Map<String, Object>> payload, int maxTokens) {
         try {
             String body = json.writeValueAsString(Map.of("model", model, "max_tokens", maxTokens, "temperature", 0.4,
                 "thinking", Map.of("type", "disabled"), "messages", payload));
@@ -137,36 +150,4 @@ public class AiService {
         catch (Exception e) { log.warn("ai chat failed: {}", e.toString()); throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 服务暂时不可用，请稍后再试"); }
     }
 
-    private List<Map.Entry<Article, Integer>> scored(List<Article> articles, String query) {
-        Set<String> tokens = tokens(query);
-        List<Map.Entry<Article, Integer>> result = new ArrayList<>();
-        for (Article a : articles) {
-            int score = 0;
-            for (String token : tokens) {
-                if (a.title != null && a.title.contains(token)) score += 4;
-                if (a.tags != null && a.tags.toLowerCase().contains(token)) score += 3;
-                if (a.category != null && a.category.contains(token)) score += 2;
-                if (a.excerpt != null && a.excerpt.contains(token)) score += 1;
-                if (a.content != null && a.content.contains(token)) score += 1;
-            }
-            result.add(Map.entry(a, score));
-        }
-        result.sort((x, y) -> Integer.compare(y.getValue(), x.getValue()));
-        return result;
-    }
-
-    private Set<String> tokens(String text) {
-        String lower = text.toLowerCase();
-        Set<String> tokens = new HashSet<>();
-        StringBuilder latin = new StringBuilder();
-        for (int i = 0; i < lower.length(); i++) {
-            char c = lower.charAt(i);
-            if (Character.isLetterOrDigit(c) && c < 0x2e80) { latin.append(c); continue; }
-            if (latin.length() > 1) tokens.add(latin.toString());
-            latin.setLength(0);
-            if (c >= 0x4e00 && c <= 0x9fff && i + 1 < lower.length() && lower.charAt(i + 1) >= 0x4e00 && lower.charAt(i + 1) <= 0x9fff) tokens.add(lower.substring(i, i + 2));
-        }
-        if (latin.length() > 1) tokens.add(latin.toString());
-        return tokens;
-    }
 }
