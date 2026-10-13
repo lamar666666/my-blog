@@ -57,6 +57,42 @@ docker compose --env-file .env up -d --no-deps backend
 
 更新静态资源时保留旧哈希资源一段时间，避免已打开页面请求旧 chunk 时出现 404。最后切换 index.html，检查新版本的资源与接口。
 
+## 上传完成并校验后再构建
+
+SCP 已经启动不代表文件上传完毕。如果另一个部署进程此时把 JAR 复制进 Docker 构建目录，镜像可能包含不完整文件，启动时出现 `Invalid or corrupt jarfile`。
+
+先等待上传命令正常结束，再核对本地与远端的 SHA-256。不同平台可以分别使用：
+
+```powershell
+# Windows 本地
+Get-FileHash ./backend/target/island-blog-0.0.1-SNAPSHOT.jar -Algorithm SHA256
+```
+
+```bash
+# Linux 发布目录
+sha256sum /data/my-blog/releases/your-release/app.jar
+```
+
+校验一致后再复制到构建目录、构建镜像并重建后端。静态压缩包也做相同校验。校验值只证明文件传输一致，不代替构建测试或发布来源验证。
+
+后端重建后检查实际接口能否正常响应。Nginx 已解析的上游地址可能仍指向旧容器；确认配置有效后 reload，并再次从公网入口检查。
+
+## 流式接口与代理缓冲
+
+AI 问答使用 `POST /api/ai/chat/stream`。此接口应单独关闭 Nginx 响应缓冲，并设置与后端截止时间协调的代理读取超时。
+
+```nginx
+location = /api/ai/chat/stream {
+    proxy_pass http://backend:8080;
+    proxy_http_version 1.1;
+    proxy_buffering off;
+    proxy_cache off;
+    proxy_read_timeout 130s;
+}
+```
+
+实际配置仍需要 Host、客户端地址和代理协议头。只在应用中开启流式响应、代理却继续缓冲，用户可能仍看到整段回答最后一次性出现。更完整的处理见 [AI 流式回答：SSE、断线与取消](/articles/reading-ai-stream-cancellation)。
+
 ## 备份与回滚
 
 数据卷保留容器重建后的数据，但不能替代异地备份。分别备份 MySQL 和 MinIO，并验证正文与图片可以同时恢复。

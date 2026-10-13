@@ -12,7 +12,7 @@
   {
     "slug": "reading-docker-compose-production",
     "title": "Docker Compose 部署：构建、更新与备份",
-    "excerpt": "说明 Nginx、后端与数据库的连接，列出单机部署、资源限制和回滚步骤。",
+    "excerpt": "说明单机部署、上传校验、后端更新、流式接口代理配置与备份回滚。",
     "category": "部署运维",
     "tags": "Docker,Compose,部署",
     "cover": "/images/covers/docker-compose-production.jpg",
@@ -92,7 +92,7 @@
   {
     "slug": "building-my-island",
     "title": "博客架构：Vue、Spring Boot 与 Docker",
-    "excerpt": "说明文章、权限、Markdown、图片存储的实现及当前性能限制。",
+    "excerpt": "说明博客的文章权限、图片存储、关键词与向量检索、流式问答和页面操作，以及当前实现的限制。",
     "category": "工程实践",
     "tags": "Spring Boot,Vue,MyBatis-Plus",
     "cover": "/images/covers/island-sea.jpg",
@@ -118,5 +118,35 @@
     "cover": "/images/covers/redis-cache.jpg",
     "featured": false,
     "file": "redis-cache-consistency.md"
+  },
+  {
+    "slug": "reading-rag-retrieval",
+    "title": "RAG 检索实践：分块、相似度与回答依据",
+    "excerpt": "区分找对文章与找对片段，设计可定位的索引记录，检查权限、上下文和引用，并用小评测集定位检索失误。",
+    "category": "AI 应用",
+    "tags": "RAG,向量检索,LLM",
+    "cover": "/images/covers/rag-retrieval.svg",
+    "featured": true,
+    "file": "rag-retrieval.md"
+  },
+  {
+    "slug": "building-ai-action-protocol",
+    "title": "AI 页面操作：结构化指令、校验与手动接管",
+    "excerpt": "让模型规划、程序执行：验证完整计划、限定操作范围，检查路由与文章身份，并阻止暂停或停止后的迟到结果。",
+    "category": "AI 应用",
+    "tags": "AI Agent,JSON,Vue,安全",
+    "cover": "/images/covers/ai-action-protocol.svg",
+    "featured": false,
+    "file": "ai-action-protocol.md"
+  },
+  {
+    "slug": "reading-ai-stream-cancellation",
+    "title": "AI 流式回答：SSE、断线与取消请求",
+    "excerpt": "处理网络分块、UTF-8 解码和终止事件，让取消贯穿前端、后端和上游读取，并排查 Nginx 缓冲与超时。",
+    "category": "AI 应用",
+    "tags": "SSE,Spring Boot,LLM,并发",
+    "cover": "/images/covers/ai-stream-cancellation.svg",
+    "featured": false,
+    "file": "ai-stream-cancellation.md"
   }
 ]
