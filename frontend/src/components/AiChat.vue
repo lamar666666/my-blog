@@ -188,7 +188,7 @@ onUnmounted(()=>{cancelChat();controller.stop();removeGuard();removeResolve();re
 </script>
 <template>
   <div v-if="!route.path.startsWith('/admin')" class="ai-chat">
-    <Teleport to="body"><div v-if="actionState==='running'" class="assistant-running-border" aria-hidden="true"></div></Teleport>
+    <Teleport to="body"><div v-if="actionState==='planning'||actionState==='running'" class="assistant-running-border" aria-hidden="true"></div></Teleport>
     <section v-if="chat.open" class="ai-panel panel" role="dialog" aria-label="孤岛助手">
       <header class="section-line"><div><h3>孤岛助手</h3><p class="muted">站内问答与页面操作</p></div><div class="ai-tools"><button class="icon-button" aria-label="清空对话" @click="reset"><Trash2 :size="17"/></button><button class="icon-button" aria-label="关闭对话" @click="close"><X :size="19"/></button></div></header>
       <div class="ai-modes" role="group" aria-label="助手模式"><button :aria-pressed="mode==='chat'" :class="{active:mode==='chat'}" @click="changeMode('chat')">问答</button><button :aria-pressed="mode==='actions'" :class="{active:mode==='actions'}" @click="changeMode('actions')">页面操作</button></div>
