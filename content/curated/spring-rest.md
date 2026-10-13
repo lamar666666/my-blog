@@ -85,8 +85,6 @@ public record ArticleInput(
 
 创建草稿后匿名读取为 404；发布后返回正确正文；撤回后立即不可公开读取；重复 slug 被拒绝；匿名不能访问后台；缺少 CSRF 令牌的写入被拒绝。
 
-测试这些业务结果，比逐行验证控制器内部调用更有价值。
-
 ## 参考
 
 - [Spring：Building a RESTful Web Service](https://spring.io/guides/gs/rest-service/)

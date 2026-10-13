@@ -14,3 +14,10 @@
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{animation:none!important;transition:none!important}}
 
 .hero-visual img{mask-image:radial-gradient(ellipse at 52% 48%,#000 42%,transparent 78%)}:root[data-theme=dark] .hero-visual img{opacity:1;mask-image:radial-gradient(ellipse at center,#000 45%,transparent 80%)}
+
+/* Article content takes priority over decorative covers. */
+.detail-cover { height: 210px; }
+.article-heading { margin-top: 28px; margin-bottom: 24px; }
+.reading-layout { margin-top: 32px; }
+@media (max-width:800px) { .detail-cover { height: 160px; } }
+@media (max-width:560px) { .detail-cover { height: 130px; } .reading-layout { margin-top: 24px; } }

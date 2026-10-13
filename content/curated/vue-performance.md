@@ -79,8 +79,6 @@ async function search(keyword: string) {
 3. 连续搜索时是否出现旧结果覆盖。
 4. 错误、空结果和键盘操作是否仍正常。
 
-性能数据必须来自实际测量。本文未提供基准测试数值。
-
 ## 参考
 
 - [Vue：Performance](https://vuejs.org/guide/best-practices/performance.html)
