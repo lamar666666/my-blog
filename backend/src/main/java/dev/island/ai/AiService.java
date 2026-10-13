@@ -117,7 +117,8 @@ public class AiService {
         payload.add(Map.of("role", "system", "content", system));
         for (Message m : history) payload.add(Map.of("role", m.role(), "content", m.content()));
         try {
-            String body = json.writeValueAsString(Map.of("model", model, "max_tokens", maxTokens, "temperature", 0.4, "messages", payload));
+            String body = json.writeValueAsString(Map.of("model", model, "max_tokens", maxTokens, "temperature", 0.4,
+                "thinking", Map.of("type", "disabled"), "messages", payload));
             HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + "/chat/completions"))
                 .timeout(Duration.ofSeconds(30))
                 .header("Authorization", "Bearer " + apiKey)
