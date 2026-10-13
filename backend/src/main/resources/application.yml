@@ -24,6 +24,14 @@ spring:
     multipart:
       max-file-size: 5MB
       max-request-size: 6MB
+  mail:
+    host: ${MAIL_HOST:smtp.qq.com}
+    port: ${MAIL_PORT:465}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.ssl.enable: true
 app:
   admin:
     username: ${ADMIN_USERNAME:admin}
@@ -43,6 +51,11 @@ app:
     bucket: island-images
   notify:
     webhook-url: ${NOTIFY_WEBHOOK_URL:}
+    mail-to: ${MAIL_TO:}
+  push:
+    public-key: ${PUSH_PUBLIC_KEY:}
+    private-key: ${PUSH_PRIVATE_KEY:}
+    subject: ${PUSH_SUBJECT:https://www.lamarlog.cn}
   embed:
     api-key: ${EMBED_API_KEY:${AI_API_KEY:}}
     base-url: ${EMBED_BASE_URL:${AI_BASE_URL:https://api.deepseek.com}}

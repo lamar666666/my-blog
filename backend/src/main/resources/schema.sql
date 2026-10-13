@@ -29,6 +29,13 @@ CREATE TABLE IF NOT EXISTS article_comment (
   INDEX idx_article (article_id),
   INDEX idx_parent (parent_id)
 );
+CREATE TABLE IF NOT EXISTS push_subscription (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  endpoint VARCHAR(768) NOT NULL UNIQUE,
+  p256dh VARCHAR(255) NOT NULL,
+  auth VARCHAR(64) NOT NULL,
+  created_at TIMESTAMP(6) NOT NULL
+);
 CREATE TABLE IF NOT EXISTS article_embedding (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   article_id BIGINT NOT NULL,
