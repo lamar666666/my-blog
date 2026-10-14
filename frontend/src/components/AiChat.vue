@@ -16,7 +16,7 @@ import type { Action, ActionState } from '../assistant/actions'
 import { ensureActive, waitFor, chooseHeading, chooseLandmark, NavigationCheckpoint, HeadingContext, PageRouteContext, browseTarget, conversationHistory, pageContext, sourcePath, VisitorConfirmation } from '../assistant/site'
 import type { Confirmation } from '../assistant/site'
 interface Source { slug:string; title:string; excerpt:string; path?:string }
-interface Msg { role:'user'|'assistant'; text:string; sources?:Source[]; sourceReceived?:boolean; progress?:string; action?:boolean; context?:boolean }
+interface Msg { role:'user'|'assistant'; text:string; sources?:Source[]; sourceReceived?:boolean; progress?:string; action?:boolean; context?:boolean; options?:{label:string;send:string}[]; picked?:string }
 const route=useRoute(),router=useRouter(),chat=useChat(),theme=useTheme()
 const pending=ref(false),input=ref(''),mode=ref<'auto'|'chat'|'actions'>('auto')
 const actionState=ref<ActionState>('idle'),actionMessage=ref('')
@@ -324,6 +324,10 @@ function narrate(state:ActionState,message:string){
   }
   if(follow)void scrollDown()
 }
+function pickOption(m:Msg,opt:{label:string;send:string}) {
+  if(m.picked!=null||pending.value||['planning','running','paused'].includes(actionState.value))return
+  m.picked=opt.label;input.value=opt.send;send()
+}
 const controller=new ActionController({
   allowed:()=>!route.path.startsWith('/admin'),execute,cleanup:()=>{clearHighlight();hideCursor()},
   prepare:actions=>{headingContext.bind(actions,planningArticle);pageRoutes.bind(actions,route.fullPath,target=>router.resolve(target).fullPath)},
@@ -376,7 +380,7 @@ async function send() {
       const result=await request('/ai/turn',{method:'POST',body:JSON.stringify({messages:history,page}),signal:abort.signal})
       if(generation!==chatGeneration||abort.signal.aborted)return
       const turn=validateTurn(result);planningTurn=false
-      if(turn.intent==='clarify'){reply.text=turn.message;reply.progress='';return}
+      if(turn.intent==='clarify'){reply.text=turn.message;reply.progress='';if(Array.isArray(turn.options))reply.options=turn.options.filter((o:unknown)=>o&&typeof (o as {label?:unknown}).label==='string'&&typeof (o as {send?:unknown}).send==='string').slice(0,4);return}
       if(turn.intent==='actions') {
         planningArticle=currentArticle();reply.progress='';msgs.value.splice(msgs.value.indexOf(reply),1);pending.value=false
         await controller.startPlan({actions:turn.actions,message:turn.message});return
@@ -450,6 +454,7 @@ onUnmounted(()=>{cancelChat();controller.stop();removeGuard();removeResolve();re
       <div ref="list" class="ai-msgs">
         <div v-for="(m,i) in msgs" :key="i" class="ai-msg" :class="m.role">
           <div v-if="m.role==='assistant'&&m.text" class="ai-md" v-html="html(m)"></div><p v-else-if="m.role==='user'">{{ m.text }}</p>
+          <div v-if="m.options?.length" class="ai-options"><button v-for="o in m.options" :key="o.label" class="ai-option" :class="{picked:m.picked===o.label}" :disabled="m.picked!=null" @click="pickOption(m,o)">{{ o.label }}</button></div>
           <p v-if="m.progress" class="ai-typing" role="status"><LoaderCircle :size="15" class="spin"/>{{ m.progress }}</p>
           <div v-if="m.action&&['planning','running','paused'].includes(actionState)" class="ai-msg-controls"><button v-if="actionState==='paused'" class="ai-tool" @click="controller.resume()">继续</button><button v-else class="ai-tool" @click="controller.pause()">暂停</button><button class="ai-tool" @click="controller.stop()">停止</button></div>
           <p v-if="m.sourceReceived&&!m.sources?.length" class="ai-no-sources">本次未检索到可提供的正文资料。</p><details v-if="m.sources?.length" class="ai-sources"><summary>检索资料（{{ m.sources.length }}）</summary><p class="ai-source-note">可查看正文摘录，点击标题阅读原文。</p><div v-for="r in m.sources" :key="r.path||r.slug" class="ai-source"><RouterLink :to="sourcePath(r)||'/'">{{ r.title }}</RouterLink><div class="ai-source-excerpt ai-md" v-html="renderMarkdown(r.excerpt||'本次未提供摘录。')"></div></div></details>

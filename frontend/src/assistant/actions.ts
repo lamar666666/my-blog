@@ -114,10 +114,17 @@ export function describeAction(a:Action) {
   return a.theme==='dark'?'切换深色主题':'切换浅色主题'
 }
 
-export function validateTurn(value:unknown):ActionPlan & {intent:'answer'|'actions'|'clarify'} {
-  if(!plain(value)||Object.keys(value).some(k=>!['intent','actions','message'].includes(k))||typeof value.intent!=='string'||!['answer','actions','clarify'].includes(value.intent))throw Error('助手响应格式无效')
+export function validateTurn(value:unknown):ActionPlan & {intent:'answer'|'actions'|'clarify';options?:{label:string;send:string}[]} {
+  if(!plain(value)||Object.keys(value).some(k=>!['intent','actions','message','options'].includes(k))||typeof value.intent!=='string'||!['answer','actions','clarify'].includes(value.intent))throw Error('助手响应格式无效')
   const plan=validatePlan({actions:value.actions,message:value.message})
   if(value.intent!=='actions'&&plan.actions.length)throw Error('问答响应包含意外操作')
   if(value.intent==='clarify'&&!plan.message.trim())throw Error('澄清消息不能为空')
-  return {...plan,intent:value.intent as 'answer'|'actions'|'clarify'}
+  let options:{label:string;send:string}[]|undefined
+  if(value.options!==undefined){
+    if(!Array.isArray(value.options)||value.options.length>4)throw Error('澄清选项格式无效')
+    options=value.options.map(o=>{if(!plain(o)||Object.keys(o).some(k=>!['label','send'].includes(k))||!bounded(o.label,40)||!bounded(o.send,200))throw Error('澄清选项无效');return {label:o.label.trim(),send:o.send.trim()}})
+    if(value.intent!=='clarify'&&options.length)throw Error('非澄清响应不能携带选项')
+    if(!options.length)options=undefined
+  }
+  return {...plan,intent:value.intent as 'answer'|'actions'|'clarify',options}
 }

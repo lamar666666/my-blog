@@ -24,6 +24,19 @@ class SiteAssistantPlannerTest {
         assertThrows(ResponseStatusException.class,()->planner.validate(reply("clarify","[{\"type\":\"set_theme\",\"theme\":\"dark\"}]"),catalog,null));
         assertThrows(ResponseStatusException.class,()->planner.validate(reply("answer","[{\"type\":\"set_theme\",\"theme\":\"dark\"}]"),catalog,null));
     }
+    @Test void clarifyMayCarryChoiceButtons() {
+        String ok="{\"intent\":\"clarify\",\"actions\":[],\"message\":\"想做哪个？\",\"options\":[{\"label\":\"筛 AI\",\"send\":\"筛选 AI 分类的文章\"},{\"label\":\"打开岛图\",\"send\":\"打开岛图\"}]}";
+        var turn=planner.validate(ok,catalog,null);
+        assertEquals(2,turn.options().size());
+        assertEquals("筛 AI",turn.options().get(0).get("label"));
+        assertEquals("筛选 AI 分类的文章",turn.options().get(0).get("send"));
+        assertTrue(planner.validate("{\"intent\":\"answer\",\"actions\":[],\"message\":\"\",\"options\":[]}",catalog,null).options().isEmpty());
+        assertThrows(ResponseStatusException.class,()->planner.validate("{\"intent\":\"answer\",\"actions\":[],\"message\":\"\",\"options\":[{\"label\":\"x\",\"send\":\"y\"}]}",catalog,null));
+        assertThrows(ResponseStatusException.class,()->planner.validate("{\"intent\":\"clarify\",\"actions\":[],\"message\":\"?\",\"options\":[{\"label\":\"x\"}]}",catalog,null));
+        assertThrows(ResponseStatusException.class,()->planner.validate("{\"intent\":\"clarify\",\"actions\":[],\"message\":\"?\",\"options\":[{\"label\":\"x\",\"send\":\"y\",\"url\":\"e\"}]}",catalog,null));
+        String five="[{\"label\":\"a\",\"send\":\"a\"},{\"label\":\"b\",\"send\":\"b\"},{\"label\":\"c\",\"send\":\"c\"},{\"label\":\"d\",\"send\":\"d\"},{\"label\":\"e\",\"send\":\"e\"}]";
+        assertThrows(ResponseStatusException.class,()->planner.validate("{\"intent\":\"clarify\",\"actions\":[],\"message\":\"?\",\"options\":"+five+"}",catalog,null));
+    }
     @Test void emptyActionMessageIsSafeButClarificationRequiresAQuestion() {
         String raw="{\"intent\":\"actions\",\"actions\":[{\"type\":\"browse_articles\",\"category\":\"AI\",\"tag\":\"RAG\"}],\"message\":\"\"}";
         var turn=planner.validate(raw,catalog,null);

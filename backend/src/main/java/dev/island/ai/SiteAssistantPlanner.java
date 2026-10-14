@@ -18,7 +18,7 @@ public class SiteAssistantPlanner {
     private final ArticleMapper articles;
     private final CommentMapper comments;
     private final ObjectMapper json;
-    public record Turn(String intent, List<Map<String,String>> actions, String message) {}
+    public record Turn(String intent, List<Map<String,String>> actions, String message, List<Map<String,String>> options) {}
     public SiteAssistantPlanner(AiService ai, ArticleMapper articles, CommentMapper comments, ObjectMapper json) {
         this.ai=ai; this.articles=articles; this.comments=comments; this.json=json;
     }
@@ -33,6 +33,8 @@ public class SiteAssistantPlanner {
             提问回答的完整格式：{"intent":"answer","actions":[],"message":""}。
             明确操作的完整格式：{"intent":"actions","actions":[{"type":"set_theme","theme":"dark"}],"message":""}。
             操作目标不明确的完整格式：{"intent":"clarify","actions":[],"message":"你希望打开哪篇文章？"}。
+            clarify 可附加根字段 options 提供 1..4 个候选按钮：{"intent":"clarify","actions":[],"message":"想做什么？","options":[{"label":"筛选 AI 文章","send":"筛选 AI 分类的文章"}]}。
+            每个 option 只有 label 和 send：label 是按钮文字（≤40字），send 是访客点击后替其发送的完整原话（≤200字）。选项必须互斥具体、直接覆盖澄清分支，禁止"其他/跳过/取消"占位项；非 clarify 时 options 省略或为空数组。
             用户提问、解释、咨询、请求玩法/项目介绍都用 answer，actions 必须空，message 必须是空字符串；实际知识回答由后续流生成。
             只有用户明确要求执行访客操作才用 actions，message 可以为空，不需要添加确认套话；目标模糊、指代无法确定、缺少评论正文时用 clarify 提出澄清问题，actions 必须空，message 是具体澄清问题，绝不猜测目标或执行效果。若填写动作说明，使用将要执行的语气，不可声称已完成。
             actions 最多8条，只允许以下精确字段，所有参数均为字符串：
@@ -91,7 +93,7 @@ public class SiteAssistantPlanner {
         try {
             Map<?,?> root=json.readValue(raw,Map.class);
             stage="root-fields";
-            if(!root.keySet().equals(Set.of("intent","actions","message"))) throw new IllegalArgumentException();
+            if(!root.keySet().equals(Set.of("intent","actions","message"))&&!root.keySet().equals(Set.of("intent","actions","message","options"))) throw new IllegalArgumentException();
             stage="root-intent";fieldForLog="intent";kindForLog=valueKind(root.get("intent"));
             String intent=text(root.get("intent"),10);
             if(!Set.of("answer","actions","clarify").contains(intent))throw new IllegalArgumentException();
@@ -99,6 +101,16 @@ public class SiteAssistantPlanner {
             String message;
             if(!intent.equals("clarify") && "".equals(root.get("message"))) message="";
             else message=text(root.get("message"),500);
+            stage="root-options";fieldForLog="options";kindForLog=valueKind(root.get("options"));
+            List<Map<String,String>> options=new ArrayList<>();
+            if(root.get("options")!=null) {
+                if(!(root.get("options") instanceof List<?> list)||list.size()>4) throw new IllegalArgumentException();
+                for(Object item:list) {
+                    if(!(item instanceof Map<?,?> opt)||!opt.keySet().equals(Set.of("label","send"))) throw new IllegalArgumentException();
+                    options.add(Map.of("label",text(opt.get("label"),40),"send",text(opt.get("send"),200)));
+                }
+            }
+            if(!intent.equals("clarify")&&!options.isEmpty()) throw new IllegalArgumentException();
             stage="root-actions";fieldForLog="actions";kindForLog=valueKind(root.get("actions"));
             if(!(root.get("actions") instanceof List<?> commands)||commands.size()>8) throw new IllegalArgumentException();
             if(!intent.equals("actions")&&!commands.isEmpty()) throw new IllegalArgumentException();
@@ -151,7 +163,7 @@ public class SiteAssistantPlanner {
                 }
                 result.add(Map.copyOf(validated));
             }
-            return new Turn(intent,List.copyOf(result),message);
+            return new Turn(intent,List.copyOf(result),message,List.copyOf(options));
         } catch(Exception e) {
             // These are schema-owned labels only: never log raw JSON, user text,
             // model values, unknown field names, credentials or exception messages.
