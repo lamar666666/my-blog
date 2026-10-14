@@ -22,7 +22,7 @@ body { background: var(--bg); color: var(--text); transition: background-color .
 
 .header-frame {
   position: sticky; top: 12px; z-index: 40;
-  width: min(1380px, calc(100% - 48px)); margin: 12px auto 0;
+  width: min(1580px, calc(100% - 96px)); margin: 12px auto 0;
   border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
   border-radius: 20px; background: var(--glass);
   backdrop-filter: blur(22px) saturate(1.35);
