@@ -380,7 +380,9 @@ async function send() {
       const result=await request('/ai/turn',{method:'POST',body:JSON.stringify({messages:history,page}),signal:abort.signal})
       if(generation!==chatGeneration||abort.signal.aborted)return
       const turn=validateTurn(result);planningTurn=false
-      if(turn.intent==='clarify'){reply.text=turn.message;reply.progress='';if(Array.isArray(turn.options))reply.options=turn.options.filter((o:unknown)=>o&&typeof (o as {label?:unknown}).label==='string'&&typeof (o as {send?:unknown}).send==='string').slice(0,4);return}
+      if(turn.intent==='clarify'){const repeated=[...msgs.value].reverse().find((m:Msg)=>m.role==='assistant'&&m!==reply)?.text===turn.message
+        if(!repeated){reply.text=turn.message;reply.progress='';if(Array.isArray(turn.options))reply.options=turn.options.filter((o:unknown)=>o&&typeof (o as {label?:unknown}).label==='string'&&typeof (o as {send?:unknown}).send==='string').slice(0,4);return}
+      }
       if(turn.intent==='actions') {
         planningArticle=currentArticle();reply.progress='';msgs.value.splice(msgs.value.indexOf(reply),1);pending.value=false
         await controller.startPlan({actions:turn.actions,message:turn.message});return

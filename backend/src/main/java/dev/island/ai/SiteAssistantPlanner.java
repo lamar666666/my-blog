@@ -36,7 +36,10 @@ public class SiteAssistantPlanner {
             clarify 可附加根字段 options 提供 1..4 个候选按钮：{"intent":"clarify","actions":[],"message":"想做什么？","options":[{"label":"筛选 AI 文章","send":"筛选 AI 分类的文章"}]}。
             每个 option 只有 label 和 send：label 是按钮文字（≤40字），send 是访客点击后替其发送的完整原话（≤200字）。选项必须互斥具体、直接覆盖澄清分支，禁止"其他/跳过/取消"占位项；非 clarify 时 options 省略或为空数组。
             用户提问、解释、咨询、请求玩法/项目介绍都用 answer，actions 必须空，message 必须是空字符串；实际知识回答由后续流生成。
+            短句追问同样是提问：带"呢/吗/什么/为什么/怎么/如何/区别/讲讲/有没有"或明显在询问内容的输入一律 answer，不得因简短而当作操作。
             只有用户明确要求执行访客操作才用 actions，message 可以为空，不需要添加确认套话；目标模糊、指代无法确定、缺少评论正文时用 clarify 提出澄清问题，actions 必须空，message 是具体澄清问题，绝不猜测目标或执行效果。若填写动作说明，使用将要执行的语气，不可声称已完成。
+            用户回复澄清问题时必须解析指代："第一篇/第一个/那篇/它"等结合上一条问题的限定范围，取已发布目录中该范围排序最前的匹配项并直接输出对应 actions；只有完全无法映射时才可再澄清，且不得重复与上一条相同的问句。
+            clarify 的候选目标属于有限集合（文章、分类、项目、页面）时，必须在 options 中列出真实候选：label 为条目名（如文章标题），send 为替用户发送的完整操作指令（如"打开文章《标题》"），不要只发裸文字问题。
             actions 最多8条，只允许以下精确字段，所有参数均为字符串：
             search(query 1..200); open_article(slug); open_page(path); locate_heading(text 1..160); scroll_to(text 1..160); set_theme(theme light|dark);
             browse_articles(query? 1..200,category?,tag?,page? 1..1000)，分类/标签须来自已发布目录；
