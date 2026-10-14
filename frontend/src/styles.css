@@ -58,6 +58,14 @@
 .ai-input textarea{flex:1;min-width:0;font-size:12px;padding:9px 12px;resize:none;max-height:110px;line-height:1.6}
 @keyframes chat-in{from{opacity:0;transform:translateY(14px) scale(.97)}}
 .ai-panel{animation:chat-in .25s ease}
+.ai-peek{display:flex;align-items:center;gap:9px;padding:10px 12px;cursor:pointer;min-width:0}
+.ai-peek .peek-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;background:linear-gradient(135deg,#22d3ee,#f472b6);animation:peek-pulse 1.4s ease-in-out infinite}
+@keyframes peek-pulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.35);opacity:.55}}
+.ai-peek .peek-text{flex:1;min-width:0;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ai-peek .ai-tool{flex-shrink:0;font-size:11px;padding:5px 9px}
+.ai-peek .peek-expand{flex-shrink:0;width:30px;height:30px}
+.ai-panel.peek{animation:none}
+@media(max-width:720px){.ai-panel.peek{position:fixed;left:14px;right:76px;bottom:16px;width:auto;z-index:91}}
 @media(max-width:560px){.ai-chat{right:16px;bottom:16px}.ai-panel{width:calc(100vw - 32px)}.ai-fab{width:48px;height:48px}}
 .tldr{border:1px solid var(--line);background:var(--subtle);border-radius:12px;padding:18px 22px;margin-top:26px}
 .tldr .eyebrow{color:var(--green)}

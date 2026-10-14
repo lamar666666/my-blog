@@ -2,7 +2,7 @@
 import { ref, reactive, nextTick, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { RouteLocationRaw } from 'vue-router'
-import { Bot, X, SendHorizonal, LoaderCircle, Trash2, BookOpen } from '@lucide/vue'
+import { Bot, X, SendHorizonal, LoaderCircle, Trash2, BookOpen, ChevronUp } from '@lucide/vue'
 import { postStream, request } from '../api'
 import type { Article, ArticlePage } from '../api'
 import { renderMarkdown } from '../markdown'
@@ -296,10 +296,13 @@ async function openVerifiedArticle(action:Action,slug:string,signal:AbortSignal)
 // Page actions narrate into the same transcript as Q&A replies: one live
 // assistant bubble per request that lists steps and settles on a result.
 let actionReply:Msg|undefined,pendingStep='',stepsDone=0
+const peek=ref(false);let peekUserOpened=false
+const narrowScreen=()=>window.matchMedia('(max-width:720px)').matches
 function flushStep(done:boolean){if(pendingStep&&actionReply){actionReply.text+=(actionReply.text?'\n':'')+'- '+(done?'✅ ':'⏹️ ')+pendingStep;pendingStep='';if(done)stepsDone++}}
 function narrate(state:ActionState,message:string){
   const follow=!list.value||list.value.scrollHeight-list.value.scrollTop-list.value.clientHeight<100
   if(['planning','running','paused'].includes(state)){
+    if(narrowScreen()&&!peekUserOpened)peek.value=true
     if(!actionReply){actionReply=reactive<Msg>({role:'assistant',text:'',progress:'',action:true});msgs.value.push(actionReply);pendingStep='';stepsDone=0}
     if(state==='planning')actionReply.progress=message||'正在规划页面操作…'
     else if(state==='paused')actionReply.progress='⏸ '+message
@@ -307,6 +310,7 @@ function narrate(state:ActionState,message:string){
     else{actionReply.progress=message}
   }else{
     hideCursor()
+    peek.value=false;peekUserOpened=false
     if(actionReply){
       flushStep(state==='completed')
       actionReply.progress=''
@@ -414,7 +418,8 @@ function stopReply() {
   if(reply?.role==='assistant'){reply.progress='';reply.text+=(reply.text?'\n\n':'')+'回答已停止，内容未完成。'}
 }
 function reset() { cancelChat();controller.stop();msgs.value=[{...greeting}];chat.clearArticle() }
-function close() { stopReply();if(['planning','running','paused'].includes(actionState.value))controller.stop();chat.open=false }
+function expandPeek() { peekUserOpened=true;peek.value=false;void scrollDown() }
+function close() { stopReply();if(['planning','running','paused'].includes(actionState.value))controller.stop();peek.value=false;peekUserOpened=false;chat.open=false }
 function changeMode(value:'auto'|'chat'|'actions') { if(pending.value)stopReply();if(['planning','running','paused'].includes(actionState.value))controller.stop();mode.value=value }
 function grow(e:Event){const el=e.target as HTMLTextAreaElement;el.style.height='auto';el.style.height=Math.min(el.scrollHeight,110)+'px'}
 const html=(m:Msg)=>renderMarkdown(m.text)
@@ -428,7 +433,16 @@ onUnmounted(()=>{cancelChat();controller.stop();removeGuard();removeResolve();re
 <template>
   <div v-if="!route.path.startsWith('/admin')" class="ai-chat">
     <Teleport to="body"><div v-if="actionState==='planning'||actionState==='running'" class="assistant-running-border" aria-hidden="true"></div><div v-if="(actionState==='planning'||actionState==='running')&&!chat.open" class="assistant-toast" role="status"><span class="dot"></span>{{ actionMessage||'助手正在操作页面…' }}</div><div v-if="cursor.on" class="assistant-cursor" :class="{press:cursor.press}" :style="{left:cursor.x+'px',top:cursor.y+'px'}" aria-hidden="true"></div></Teleport>
-    <section v-if="chat.open" class="ai-panel panel" role="dialog" aria-label="孤岛助手">
+    <section v-if="chat.open" class="ai-panel panel" :class="{peek}" role="dialog" aria-label="孤岛助手">
+      <div v-if="peek" class="ai-peek" role="status" @click="expandPeek">
+        <span class="peek-dot"></span>
+        <span class="peek-text">{{ actionMessage||'助手正在操作页面…' }}</span>
+        <button v-if="actionState==='paused'" class="ai-tool" @click.stop="controller.resume()">继续</button>
+        <button v-else class="ai-tool" @click.stop="controller.pause()">暂停</button>
+        <button class="ai-tool" @click.stop="controller.stop()">停止</button>
+        <button class="icon-button peek-expand" aria-label="展开对话" @click.stop="expandPeek"><ChevronUp :size="18"/></button>
+      </div>
+      <template v-if="!peek">
       <header class="section-line"><div><h3>孤岛助手</h3><p class="muted">站内问答与页面操作</p></div><div class="ai-tools"><button class="icon-button" aria-label="清空对话" @click="reset"><Trash2 :size="17"/></button><button class="icon-button" aria-label="关闭对话" @click="close"><X :size="19"/></button></div></header>
       <div class="ai-modes" role="group" aria-label="助手模式"><button :aria-pressed="mode==='auto'" :class="{active:mode==='auto'}" @click="changeMode('auto')">自动</button><button :aria-pressed="mode==='chat'" :class="{active:mode==='chat'}" @click="changeMode('chat')">问答</button><button :aria-pressed="mode==='actions'" :class="{active:mode==='actions'}" @click="changeMode('actions')">页面操作</button></div>
       <p v-if="mode==='actions'" class="ai-mode-hint">可浏览文章、评论、项目与岛图。手动操作页面会暂停。</p>
@@ -444,6 +458,7 @@ onUnmounted(()=>{cancelChat();controller.stop();removeGuard();removeResolve();re
       <div v-if="confirmation" class="ai-visitor-confirm" role="status"><p>需要你点击确认：</p><a v-if="confirmation.href" class="ai-tool" :href="confirmation.href" target="_blank" rel="noopener noreferrer" @click="confirmVisitor">{{ confirmation.label }}</a><button v-else class="ai-tool" @click="confirmVisitor">{{ confirmation.label }}</button><button class="ai-tool" @click="controller.stop()">取消</button></div>
       <div v-if="pending" class="ai-reply-stop"><button class="ai-tool" @click="stopReply">停止回答</button></div>
       <form class="ai-input" @submit.prevent="send"><textarea v-model="input" rows="1" maxlength="500" :placeholder="mode==='actions'?'例如：搜索 Vue，然后切换深色主题':'提问或告诉我想做什么，回车发送'" :disabled="pending||['planning','running','paused'].includes(actionState)" @keydown.enter.exact.prevent="send" @input="grow"></textarea><button type="submit" class="icon-button" aria-label="发送" :disabled="pending||!input.trim()||['planning','running','paused'].includes(actionState)"><SendHorizonal :size="18"/></button></form>
+      </template>
     </section>
     <button class="ai-fab" :aria-label="chat.open?'关闭 AI 助手':'打开 AI 助手'" @click="chat.open?close():chat.open=true"><X v-if="chat.open" :size="22"/><Bot v-else :size="23"/></button>
   </div>
