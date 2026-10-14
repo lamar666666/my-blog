@@ -35,6 +35,7 @@ async function setupPush(){
     const perm=await Notification.requestPermission()
     if(perm!=='granted'){error.value='通知权限被拒绝，请在浏览器设置中允许通知';pushState.value='off';return}
     const reg=await navigator.serviceWorker.register('/sw.js')
+    await navigator.serviceWorker.ready
     const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64ToU8(publicKey)})
     const data=sub.toJSON() as {endpoint:string,keys:Record<string,string>}
     await request('/admin/push/subscribe',{method:'POST',body:JSON.stringify({endpoint:data.endpoint,keys:data.keys})})

@@ -1,7 +1,31 @@
 name: my-blog
 
 services:
+  postgres:
+    image: paradedb/paradedb:0.26.1-pg17
+    container_name: myblog-postgres
+    environment:
+      POSTGRES_DB: ${PG_DATABASE}
+      POSTGRES_USER: ${PG_USER}
+      POSTGRES_PASSWORD: ${PG_PASSWORD}
+      TZ: Asia/Shanghai
+    command: >-
+      postgres -c shared_buffers=160MB -c work_mem=8MB
+      -c maintenance_work_mem=64MB -c max_connections=60
+      -c effective_cache_size=512MB
+    volumes:
+      - /data/my-blog/data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+    restart: unless-stopped
+    networks: [blog]
+
+  # 迁移期保留：docker compose --profile mysql up -d mysql 可临时拉起。
   mysql:
+    profiles: ["mysql"]
     image: mysql:8.0
     container_name: myblog-mysql
     environment:
@@ -66,8 +90,11 @@ services:
       SERVER_PORT: "8080"
       TZ: Asia/Shanghai
       JAVA_TOOL_OPTIONS: "-Xmx384m -Xms128m"
-      MYSQL_HOST: mysql
-      MYSQL_PORT: "3306"
+      PG_HOST: postgres
+      PG_PORT: "5432"
+      PG_DATABASE: ${PG_DATABASE}
+      PG_USER: ${PG_USER}
+      PG_PASSWORD: ${PG_PASSWORD}
       REDIS_HOST: redis
       REDIS_PORT: "6379"
       MINIO_ENDPOINT: http://minio:9000
@@ -80,7 +107,7 @@ services:
       EMBED_MODEL: ${EMBED_MODEL:-embedding-3}
       NOTIFY_WEBHOOK_URL: ${NOTIFY_WEBHOOK_URL:-}
     depends_on:
-      mysql:
+      postgres:
         condition: service_healthy
       redis:
         condition: service_healthy

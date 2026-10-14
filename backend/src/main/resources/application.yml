@@ -11,9 +11,9 @@ server:
         secure: ${COOKIE_SECURE:false}
 spring:
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:island_blog}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai
-    username: ${MYSQL_USER:island_blog}
-    password: ${MYSQL_PASSWORD}
+    url: jdbc:postgresql://${PG_HOST:localhost}:${PG_PORT:5432}/${PG_DATABASE:island_blog}
+    username: ${PG_USER:island_blog}
+    password: ${PG_PASSWORD}
   sql:
     init:
       mode: always

@@ -5,6 +5,9 @@ import dev.island.ai.ArticleSummaryService;
 import dev.island.stats.StatsService;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
@@ -43,11 +46,32 @@ public class ArticleService {
         if (featured) filter.eq("featured", true);
         String term = query == null ? "" : query.trim();
         if (!term.isBlank()) {
-            String escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-            filter.and(q -> q.like("title", escaped).or().like("excerpt", escaped).or().like("tags", escaped).or().like("content", escaped));
+            String escaped = "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+            filter.and(q -> q.apply("(title ILIKE {0} OR excerpt ILIKE {0} OR tags ILIKE {0} OR content ILIKE {0})", escaped));
         }
         if (category != null && !category.isBlank()) filter.eq("category", category);
         long total; List<Article> items;
+        if (!term.isBlank()) {
+            List<Long> ranked = bm25Ids(term);
+            if (ranked != null && !ranked.isEmpty()) {
+                // BM25 命中：按相关度顺序过滤与分页；tag 过滤同样适用
+                Map<Long, Integer> order = new HashMap<>();
+                for (int i = 0; i < ranked.size(); i++) order.put(ranked.get(i), i);
+                List<Article> hits = ranked.isEmpty() ? List.of()
+                        : mapper.selectList(new QueryWrapper<Article>().in("id", ranked));
+                hits = hits.stream()
+                        .filter(a -> admin || Boolean.TRUE.equals(a.published))
+                        .filter(a -> !featured || Boolean.TRUE.equals(a.featured))
+                        .filter(a -> category == null || category.isBlank() || category.equals(a.category))
+                        .filter(a -> tag == null || tag.isBlank() || tagValues(a.tags).contains(tag.trim()))
+                        .sorted(Comparator.comparingInt(a -> order.getOrDefault(a.id, Integer.MAX_VALUE)))
+                        .toList();
+                total = hits.size(); long offset = (long) (page - 1) * size;
+                items = new ArrayList<>(hits.subList((int) Math.min(offset, total), (int) Math.min(offset + size, total)));
+                items.forEach(a -> { a.readingMinutes = readingMinutes(a); a.snippet = snippet(a, term); a.content = ""; });
+                return new ArticlePage(items, total, page, size);
+            }
+        }
         if(tag!=null&&!tag.isBlank()) {
             // Tags are stored as comma-separated text; split before pagination so
             // trimmed, multiword and Chinese-comma tags match exactly on both databases.
@@ -113,6 +137,12 @@ public class ArticleService {
     public List<String> tags() {
         return mapper.selectList(new QueryWrapper<Article>().select("tags").eq("published",true)).stream()
             .flatMap(a->tagValues(a.tags).stream()).distinct().sorted().toList();
+    }
+    /** pg_search BM25 命中的文章 id（按相关度降序）。索引/扩展不可用时返回 null，走 LIKE 兜底。 */
+    private List<Long> bm25Ids(String term) {
+        try {
+            return mapper.searchBm25(term, 200).stream().map(r -> ((Number) r.get("id")).longValue()).toList();
+        } catch (Exception e) { return null; }
     }
     private static List<String> tagValues(String tags) {
         return tags==null?List.of():java.util.Arrays.stream(tags.split("[,，]")).map(String::trim).filter(s->!s.isBlank()).distinct().toList();

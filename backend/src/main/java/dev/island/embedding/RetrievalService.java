@@ -74,10 +74,7 @@ public class RetrievalService {
                 vectors.add(one.get(0));
             }
             for (int i = 0; i < chunks.size(); i++) {
-                ArticleEmbedding row = new ArticleEmbedding();
-                row.articleId = articleId; row.chunkIndex = i; row.chunkText = chunks.get(i);
-                row.vector = json.writeValueAsString(vectors.get(i));
-                embeddings.insert(row);
+                embeddings.insertChunk(articleId, i, chunks.get(i), json.writeValueAsString(vectors.get(i)));
             }
             log.info("indexed {} chunks for article {}", chunks.size(), a.slug);
         } catch (Exception e) {
@@ -100,44 +97,65 @@ public class RetrievalService {
         } catch (Exception e) { log.warn("embedding backfill failed: {}", e.toString()); }
     }
 
-    /** 混合检索：向量相似度(0.7) + 关键词得分(0.3)，返回命中片段。失败返回空列表，由调用方降级纯关键词。 */
+    /** 混合检索：pgvector 相似度(0.7) + pg_search BM25(0.3)，全部在数据库内完成。返回命中片段。 */
     public List<Match> rank(String queryText, List<Article> candidates) {
-        if (!enabled() || candidates.isEmpty()) return List.of();
-        try {
-            List<double[]> query = embed(List.of(queryText));
-            if (query.isEmpty()) return List.of();
-            double[] qv = query.get(0);
-            Map<Long, List<ArticleEmbedding>> byArticle = new HashMap<>();
-            for (ArticleEmbedding row : embeddings.selectList(null))
-                byArticle.computeIfAbsent(row.articleId, k -> new ArrayList<>()).add(row);
-            var tokens = TextMatch.tokens(queryText);
-            List<Match> ranked = new ArrayList<>();
-            for (Article a : candidates) {
-                List<ArticleEmbedding> rows = byArticle.get(a.id);
-                if (rows == null) continue;
-                rows.sort(Comparator.comparingInt(r -> r.chunkIndex));
-                int best = -1; double bestScore = 0;
-                for (int i = 0; i < rows.size(); i++) {
-                    double s = cosine(qv, json.readValue(rows.get(i).vector, double[].class));
-                    if (s > bestScore) { bestScore = s; best = i; }
+        if (candidates.isEmpty()) return List.of();
+        Map<Long, Integer> keyword = keywordScores(queryText);
+        Map<Long, double[]> vectorHits = new HashMap<>();   // articleId -> [similarityPercent, chunkIndex]
+        if (enabled()) {
+            try {
+                List<double[]> query = embed(List.of(queryText));
+                if (!query.isEmpty()) {
+                    String qv = json.writeValueAsString(query.get(0));
+                    for (Map<String, Object> row : embeddings.nearest(qv, 20)) {
+                        long id = ((Number) row.get("article_id")).longValue();
+                        double similarity = 1 - ((Number) row.get("distance")).doubleValue();
+                        vectorHits.put(id, new double[]{similarity * 100, ((Number) row.get("chunk_index")).doubleValue()});
+                    }
                 }
-                int v = (int) Math.round(bestScore * 100);
-                int kw = Math.min(100, TextMatch.score(a, tokens) * 15);
-                if (v < MIN_VECTOR_PERCENT && kw < MIN_KEYWORD_SCORE) continue;
-                StringBuilder snippet = new StringBuilder();
-                for (int i = Math.max(0, best - 1); i <= Math.min(rows.size() - 1, best + 1); i++) {
-                    if (snippet.length() + rows.get(i).chunkText.length() > SNIPPET_CHARS) break;
-                    if (snippet.length() > 0) snippet.append("\n");
-                    snippet.append(rows.get(i).chunkText);
-                }
-                ranked.add(new Match(a, (int) Math.round(0.7 * v + 0.3 * kw), snippet.toString()));
+            } catch (Exception e) {
+                disabledUntil = System.currentTimeMillis() + 120_000;
+                log.warn("vector rank failed: {}", e.toString());
             }
-            ranked.sort(Comparator.comparingInt(Match::score).reversed());
-            return ranked;
-        } catch (Exception e) {
-            disabledUntil = System.currentTimeMillis() + 120_000;
-            log.warn("vector rank failed: {}", e.toString()); return List.of();
         }
+        var tokens = TextMatch.tokens(queryText);
+        List<Match> ranked = new ArrayList<>();
+        for (Article a : candidates) {
+            double[] hit = vectorHits.get(a.id);
+            int v = hit == null ? 0 : (int) Math.round(hit[0]);
+            int kw = keyword.getOrDefault(a.id, -1);
+            if (kw < 0) kw = Math.min(100, TextMatch.score(a, tokens) * 15);   // pg_search 不可用时退化本地关键词
+            if (v < MIN_VECTOR_PERCENT && kw < MIN_KEYWORD_SCORE) continue;
+            String snippet = hit == null ? "" : snippet(a.id, (int) hit[1]);
+            ranked.add(new Match(a, (int) Math.round(0.7 * v + 0.3 * kw), snippet));
+        }
+        ranked.sort(Comparator.comparingInt(Match::score).reversed());
+        return ranked;
+    }
+
+    /** pg_search BM25 得分（归一化到 0-100）。索引/扩展不可用时返回空表。 */
+    private Map<Long, Integer> keywordScores(String queryText) {
+        try {
+            List<Map<String, Object>> rows = articles.searchBm25(queryText, 20);
+            Map<Long, Integer> scores = new HashMap<>();
+            double max = rows.stream().mapToDouble(r -> ((Number) r.get("score")).doubleValue()).max().orElse(1);
+            for (var r : rows) scores.put(((Number) r.get("id")).longValue(),
+                    (int) Math.round(((Number) r.get("score")).doubleValue() / max * 100));
+            return scores;
+        } catch (Exception e) { return Map.of(); }
+    }
+
+    private String snippet(long articleId, int bestIndex) {
+        try {
+            StringBuilder snippet = new StringBuilder();
+            for (Map<String, Object> row : embeddings.neighbors(articleId, Math.max(0, bestIndex - 1), bestIndex + 1)) {
+                String text = (String) row.get("chunk_text");
+                if (snippet.length() + text.length() > SNIPPET_CHARS) break;
+                if (snippet.length() > 0) snippet.append("\n");
+                snippet.append(text);
+            }
+            return snippet.toString();
+        } catch (Exception e) { return ""; }
     }
 
     public void remove(long articleId) {
@@ -197,12 +215,5 @@ public class RetrievalService {
             vectors.add(v);
         }
         return vectors;
-    }
-
-    private static double cosine(double[] a, double[] b) {
-        if (a.length != b.length || a.length == 0) return 0;
-        double dot = 0, na = 0, nb = 0;
-        for (int i = 0; i < a.length; i++) { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; }
-        return na == 0 || nb == 0 ? 0 : dot / (Math.sqrt(na) * Math.sqrt(nb));
     }
 }

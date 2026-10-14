@@ -24,9 +24,10 @@ public class PushController {
     }
 
     @PostMapping("/subscribe") @ResponseStatus(HttpStatus.CREATED)
-    public void subscribe(@Valid @RequestBody Subscribe input) {
+    public Map<String, Object> subscribe(@Valid @RequestBody Subscribe input) {
         if (input.keys() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "missing keys");
         service.subscribe(input.endpoint(), input.keys().p256dh(), input.keys().auth());
+        return Map.of("subscribed", true);
     }
 
     @DeleteMapping("/subscribe") @ResponseStatus(HttpStatus.NO_CONTENT)

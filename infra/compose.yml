@@ -23,7 +23,7 @@ services:
     environment:
       SERVER_PORT: 8080
       TZ: Asia/Shanghai
-      MYSQL_HOST: project-mysql
+      PG_HOST: ${PG_HOST:-project-postgres}
       REDIS_HOST: project-redis
       MINIO_ENDPOINT: http://minio:9000
     ports:
