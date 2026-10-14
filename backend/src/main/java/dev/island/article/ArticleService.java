@@ -89,14 +89,19 @@ public class ArticleService {
         return new ArticlePage(items, total, page, size);
     }
     public Article publicArticle(String slug) {
-        Article result = mapper.selectOne(new QueryWrapper<Article>().eq("slug", slug).eq("published", true));
-        if (result == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "文章不存在或尚未发布");
         if (cacheEnabled) {
+            // Check visibility/version without fetching TEXT content on a cache hit.
+            Article version = mapper.selectOne(new QueryWrapper<Article>().select("id", "updated_at")
+                    .eq("slug", slug).eq("published", true));
+            if (version == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "文章不存在或尚未发布");
             try {
                 String cached = redis.opsForValue().get("island:article:" + slug);
                 if (cached != null) {
                     Article cachedArticle = json.readValue(cached, Article.class);
-                    if (result.updatedAt.equals(cachedArticle.updatedAt)) {
+                    if (version.updatedAt != null && version.updatedAt.equals(cachedArticle.updatedAt)
+                            && java.util.Objects.equals(version.id, cachedArticle.id)
+                            && slug.equals(cachedArticle.slug) && Boolean.TRUE.equals(cachedArticle.published)
+                            && cachedArticle.content != null) {
                         cachedArticle.readingMinutes = readingMinutes(cachedArticle);
                         cachedArticle.views = stats.views(slug);
                         return cachedArticle;
@@ -104,10 +109,13 @@ public class ArticleService {
                 }
             } catch (Exception ignored) { /* Reading remains available if cache fails. */ }
         }
+        // Repeat the publication filter on a miss (the article may have been withdrawn).
+        Article result = mapper.selectOne(new QueryWrapper<Article>().eq("slug", slug).eq("published", true));
+        if (result == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "文章不存在或尚未发布");
         result.readingMinutes = readingMinutes(result);
         if (cacheEnabled) {
             try { redis.opsForValue().set("island:article:" + slug, json.writeValueAsString(result), Duration.ofMinutes(5)); }
-            catch (Exception ignored) { /* MySQL is authoritative. */ }
+            catch (Exception ignored) { /* PostgreSQL is authoritative. */ }
         }
         result.views = stats.views(result.slug);
         return result;

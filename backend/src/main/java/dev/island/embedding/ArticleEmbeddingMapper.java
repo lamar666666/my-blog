@@ -16,8 +16,10 @@ public interface ArticleEmbeddingMapper extends BaseMapper<ArticleEmbedding> {
                      @Param("chunkText") String chunkText, @Param("vector") String vector);
 
     /** 每篇文章取余弦距离最小的一块，返回前 limit 篇。distance = 1 - 余弦相似度。 */
-    @Select("SELECT DISTINCT ON (article_id) article_id, chunk_index, chunk_text, (vector <=> CAST(#{qv} AS vector)) AS distance " +
-            "FROM article_embedding ORDER BY article_id, distance LIMIT #{limit}")
+    @Select("SELECT article_id, chunk_index, chunk_text, distance FROM (" +
+            "SELECT DISTINCT ON (article_id) article_id, chunk_index, chunk_text, (vector <=> CAST(#{qv} AS vector)) AS distance " +
+            "FROM article_embedding ORDER BY article_id, distance, chunk_index" +
+            ") AS best_chunks ORDER BY distance, article_id LIMIT #{limit}")
     List<Map<String, Object>> nearest(@Param("qv") String qv, @Param("limit") int limit);
 
     @Select("SELECT article_id, chunk_index, chunk_text FROM article_embedding " +

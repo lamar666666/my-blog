@@ -41,14 +41,16 @@ public class RetrievalService {
     private final String apiKey;
     private final String baseUrl;
     private final String model;
+    private final ArticleIndexWriter indexWriter;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     private volatile long disabledUntil = 0;
 
     public RetrievalService(ArticleEmbeddingMapper embeddings, ArticleMapper articles, ObjectMapper json,
                             @Value("${app.embed.api-key:}") String apiKey,
                             @Value("${app.embed.base-url:https://api.deepseek.com}") String baseUrl,
-                            @Value("${app.embed.model:embedding-3}") String model) {
+                            @Value("${app.embed.model:embedding-3}") String model, ArticleIndexWriter indexWriter) {
         this.embeddings = embeddings; this.articles = articles; this.json = json;
+        this.indexWriter = indexWriter;
         this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.baseUrl = baseUrl == null || baseUrl.isBlank() ? "" : baseUrl.replaceAll("/+$", "");
         this.model = model == null || model.isBlank() ? "embedding-3" : model.trim();
@@ -60,23 +62,27 @@ public class RetrievalService {
     public void reindex(long articleId) { doReindex(articleId); }
 
     private void doReindex(long articleId) {
-        if (!enabled()) return;
         try {
             Article a = articles.selectById(articleId);
             if (a == null) return;
-            embeddings.delete(new QueryWrapper<ArticleEmbedding>().eq("article_id", articleId));
-            if (!Boolean.TRUE.equals(a.published)) return;
+            if (!Boolean.TRUE.equals(a.published)) {
+                indexWriter.removeIfUnpublished(articleId);
+                return;
+            }
+            if (!enabled()) return;
             List<String> chunks = chunks(a);
-            List<double[]> vectors = new ArrayList<>();
+            List<ArticleIndexWriter.Chunk> prepared = new ArrayList<>();
             for (String chunk : chunks) {
                 List<double[]> one = embed(List.of("【" + a.title + "】" + chunk));
-                if (one.size() != 1) return;
-                vectors.add(one.get(0));
+                if (one.size() != 1 || one.get(0).length != 1024)
+                    throw new IllegalStateException("Embedding must return one 1024-dimensional vector");
+                for (double value : one.get(0)) if (!Double.isFinite(value))
+                    throw new IllegalStateException("Embedding contains non-finite values");
+                prepared.add(new ArticleIndexWriter.Chunk(chunk, json.writeValueAsString(one.get(0))));
             }
-            for (int i = 0; i < chunks.size(); i++) {
-                embeddings.insertChunk(articleId, i, chunks.get(i), json.writeValueAsString(vectors.get(i)));
-            }
-            log.info("indexed {} chunks for article {}", chunks.size(), a.slug);
+            if (indexWriter.replace(a, List.copyOf(prepared)))
+                log.info("indexed {} chunks for article {}", chunks.size(), a.slug);
+            else log.info("discarded stale embedding for article {}", articleId);
         } catch (Exception e) {
             disabledUntil = System.currentTimeMillis() + 120_000;
             log.warn("embedding reindex failed for {}: {}", articleId, e.toString());
