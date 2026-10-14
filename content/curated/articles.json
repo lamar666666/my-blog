@@ -2,7 +2,7 @@
   {
     "slug": "building-ai-assistant",
     "title": "博客 AI 助手：知识检索、流式回答与页面操作",
-    "excerpt": "实现真实检索进度与正文来源，使用结构化指令完成站内导航，并处理手动接管、取消和执行校验。",
+    "excerpt": "统一理解全站提问与访客操作，结合公开页面和文章回答，并完成筛选、岛图选文、项目入口和评论预览。",
     "category": "工程实践",
     "tags": "AI 应用,Spring Boot,Vue,SSE",
     "cover": "/images/covers/ai-chat-feature.jpg",
