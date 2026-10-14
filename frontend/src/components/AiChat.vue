@@ -298,12 +298,13 @@ async function openVerifiedArticle(action:Action,slug:string,signal:AbortSignal)
 let actionReply:Msg|undefined,pendingStep='',stepsDone=0
 function flushStep(done:boolean){if(pendingStep&&actionReply){actionReply.text+=(actionReply.text?'\n':'')+'- '+(done?'✅ ':'⏹️ ')+pendingStep;pendingStep='';if(done)stepsDone++}}
 function narrate(state:ActionState,message:string){
+  const follow=!list.value||list.value.scrollHeight-list.value.scrollTop-list.value.clientHeight<100
   if(['planning','running','paused'].includes(state)){
     if(!actionReply){actionReply=reactive<Msg>({role:'assistant',text:'',progress:'',action:true});msgs.value.push(actionReply);pendingStep='';stepsDone=0}
     if(state==='planning')actionReply.progress=message||'正在规划页面操作…'
     else if(state==='paused')actionReply.progress='⏸ '+message
     else if(message.startsWith('执行 ')){const step=message.replace(/^执行 \d+\/\d+：/,'');if(pendingStep!==step){flushStep(true);pendingStep=step}actionReply.progress=message}
-    else{if(message&&!actionReply.text)actionReply.text=message;actionReply.progress=''}
+    else{actionReply.progress=message}
   }else{
     hideCursor()
     if(actionReply){
@@ -317,6 +318,7 @@ function narrate(state:ActionState,message:string){
       actionReply=undefined
     }
   }
+  if(follow)void scrollDown()
 }
 const controller=new ActionController({
   allowed:()=>!route.path.startsWith('/admin'),execute,cleanup:()=>{clearHighlight();hideCursor()},
