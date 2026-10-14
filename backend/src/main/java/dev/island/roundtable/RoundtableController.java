@@ -55,6 +55,15 @@ public class RoundtableController {
                 emitter.complete();
             } finally { cancellation.cancel(); }
         }));
+        // Keepalive comments prevent upstream-proxy idle timeouts during marker-holdback pauses.
+        executor.submit(() -> {
+            try {
+                while (true) {
+                    Thread.sleep(15_000);
+                    emitter.send(SseEmitter.event().comment("hb"));
+                }
+            } catch (Exception ignored) {}
+        });
         return emitter;
     }
 
