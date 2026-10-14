@@ -29,14 +29,14 @@ const items=ref<Item[]>([])
 const notes=reactive<{FACT:NoteItem[];RISK:NoteItem[];CONSENSUS:NoteItem[]}>({FACT:[],RISK:[],CONSENSUS:[]})
 const error=ref(''),started=ref(false)
 const streamEl=ref<HTMLElement>()
-let abort:AbortController|undefined,timer:ReturnType<typeof setInterval>|undefined,seq=0,current:Bubble|undefined
+let abort:AbortController|undefined,timer:ReturnType<typeof setInterval>|undefined,seq=0,current:Bubble|undefined,finished=false
 
 const agentOf=(id:string)=>roster.value.find(a=>a.id===id)??{id,name:id,icon:'🔹',role:''}
 const scroll=()=>{requestAnimationFrame(()=>{if(streamEl.value)streamEl.value.scrollTop=streamEl.value.scrollHeight})}
 
 function reset(){
   abort?.abort();running.value=false;round.value=0;elapsed.value=0
-  items.value=[];notes.FACT=[];notes.RISK=[];notes.CONSENSUS=[];error.value='';current=undefined
+  items.value=[];notes.FACT=[];notes.RISK=[];notes.CONSENSUS=[];error.value='';current=undefined;finished=false
   Object.keys(status).forEach(k=>delete status[k])
 }
 async function start(){
@@ -52,7 +52,7 @@ async function start(){
       if(done){parser.feed(decoder.decode());break}
       parser.feed(decoder.decode(value,{stream:true}))
     }
-    if(!signal.aborted&&!error.value)error.value='连接提前结束，讨论未完成。'
+    if(!signal.aborted&&!error.value&&!finished)error.value='连接提前结束，讨论未完成。'
   }catch(e){
     if(!signal.aborted)error.value=e instanceof Error?e.message:'圆桌讨论暂时不可用'
   }finally{
@@ -76,6 +76,7 @@ function onEvent({event,data}:{event:string;data:string}){
     else if(event==='spoke'){const s=JSON.parse(data);status[s.agent]='待命';if(current&&current.agent===s.agent)current.final=true}
     else if(event==='note'){const n=JSON.parse(data);const sec: 'FACT'|'RISK'|'CONSENSUS'=(['FACT','RISK','CONSENSUS'] as const).includes(n.section)?n.section:'FACT';notes[sec].unshift({section:sec,agent:n.agent,text:n.text})}
     else if(event==='verdict'){items.value.push({kind:'verdict',text:data});scroll()}
+    else if(event==='done'){finished=true}
     else if(event==='error'){error.value=data||'圆桌讨论暂时不可用'}
   }catch{}
 }
