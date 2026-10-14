@@ -37,9 +37,9 @@ class AssistantServiceTest {
         Article a = article("first"), b = article("second"), pinned = article("pinned");
         pinned.content = "p".repeat(3100);
         when(mapper.selectList(any())).thenReturn(List.of(a, b, pinned));
-        when(retrieval.rank(anyString(), anyList())).thenReturn(List.of(new RetrievalService.Match(a, 90, "a-snippet"), new RetrievalService.Match(b, 80, "b-snippet")));
+        when(retrieval.rank(anyString(), anyList())).thenReturn(List.of(Map.entry(a, 90), Map.entry(b, 80)));
         var prepared = service.prepare(List.of(new AiController.Message("user", "question")), "test", "pinned");
-        assertEquals(List.of("pinned", "first", "second"), prepared.related().stream().map(AiService.Related::slug).toList());
+        assertEquals(List.of("pinned", "first"), prepared.related().stream().map(AiService.Related::slug).toList());
         assertEquals("p".repeat(3000) + "…", prepared.related().get(0).excerpt());
         String prompt = prepared.payload().get(0).get("content").toString();
         for (var source : prepared.related()) assertTrue(prompt.contains(source.excerpt()));
@@ -83,7 +83,7 @@ class AssistantServiceTest {
         server.start();
         try {
             when(mapper.selectList(any())).thenReturn(List.of(article("known")));
-            AiService planner = new AiService(mapper, retrieval, json, "key", "http://127.0.0.1:" + server.getAddress().getPort(), "test", 600);
+            AiService planner = new AiService(mapper, retrieval, json, "key", "http://127.0.0.1:" + server.getAddress().getPort(), "test", 600, 10, 300, 1000, "Asia/Shanghai");
             var plan = planner.planActions("打开文章", "ip", null);
             assertEquals("known", plan.actions().get(0).get("slug"));
             var sent = json.readTree(requestBody.get());

@@ -13,7 +13,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RestControllerAdvice
 public class ApiErrors {
     @ExceptionHandler(ResponseStatusException.class)
-    ResponseEntity<Map<String,String>> status(ResponseStatusException e) { return ResponseEntity.status(e.getStatusCode()).body(Map.of("message", e.getReason() == null ? "请求失败" : e.getReason())); }
+    ResponseEntity<Map<String,String>> status(ResponseStatusException e) { return ResponseEntity.status(e.getStatusCode()).headers(e.getHeaders()).body(Map.of("message", e.getReason() == null ? "请求失败" : e.getReason())); }
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ResponseEntity<Map<String,String>> validation(MethodArgumentNotValidException e) { return ResponseEntity.badRequest().body(Map.of("message", "请检查输入：" + e.getBindingResult().getFieldErrors().stream().map(f -> f.getField() + " " + f.getDefaultMessage()).findFirst().orElse("字段格式错误"))); }
     @ExceptionHandler(DuplicateKeyException.class)

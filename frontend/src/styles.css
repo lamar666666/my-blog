@@ -88,6 +88,20 @@
 .mermaid-rendered{background:var(--surface);display:flex;justify-content:center;white-space:normal;padding:8px}
 .mermaid-rendered svg{max-width:100%;height:auto}
 .mermaid-error{color:#c0392b;font-size:12px}
+
+/* Keep intrinsic code/table widths inside the reading column, including mobile grids. */
+.reading-layout>article,.reading-layout>.toc,.article-view .prose{min-width:0}
+.article-view .prose pre,.article-view .prose table,.article-view .mermaid-diagram{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
+.article-view .prose pre{white-space:pre;overflow-wrap:normal;word-break:normal}
+.article-view .prose pre code{white-space:inherit;overflow-wrap:inherit;word-break:inherit}
+.article-heading,.article-view .tldr,.article-view .article-tags,.article-view .toc,.article-view .related,.article-view .comments{overflow-wrap:anywhere}
+.article-view .related-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.article-view .related-grid .article-card{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}
+.article-view .related-grid .card-body,.article-view .comment-fields>*{min-width:0}
+.article-view .comment-head{flex-wrap:wrap}
+.article-view .comment-avatar{flex-shrink:0}
+@media(max-width:800px){.reading-layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.article-view .related-grid{grid-template-columns:minmax(0,1fr)}.article-view .related-grid .article-card{grid-template-columns:minmax(0,.9fr) minmax(0,1.2fr)}}
 .search-snippet mark{background:#d9f58a;color:#2f4213;border-radius:2px;padding:0 1px}
 /* Assistant controls share the site's green palette in both themes. */
 .ai-modes{display:flex;gap:5px;padding:10px 14px;border-bottom:1px solid var(--line)}

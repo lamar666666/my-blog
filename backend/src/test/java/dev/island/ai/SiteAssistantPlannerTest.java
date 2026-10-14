@@ -75,7 +75,7 @@ class SiteAssistantPlannerTest {
             exchange.sendResponseHeaders(200,bytes.length);try(var output=exchange.getResponseBody()){output.write(bytes);}
         });server.start();
         try {
-            var ai=new AiService(mapper,mock(dev.island.embedding.RetrievalService.class),json,"key","http://127.0.0.1:"+server.getAddress().getPort(),"test",600);
+            var ai=new AiService(mapper,mock(dev.island.embedding.RetrievalService.class),json,"key","http://127.0.0.1:"+server.getAddress().getPort(),"test",600,10,300,1000,"Asia/Shanghai");
             var real=new SiteAssistantPlanner(ai,mapper,mock(CommentMapper.class),json);
             var history=List.of(new AiController.Message("user","介绍桌面宠物"),new AiController.Message("assistant","Lamar Pet"),new AiController.Message("user","它的数据在哪"));
             var input=new AiController.Turn(history,new AiController.Page("/projects",null,null,null,null,null));

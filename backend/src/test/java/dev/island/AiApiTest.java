@@ -59,11 +59,10 @@ public class AiApiTest {
         mvc.perform(post("/api/ai/chat/stream").with(csrf()).with(ip("10.24.0.1")).contentType("application/json").content(body("这个博客用什么技术栈")))
             .andExpect(status().isServiceUnavailable());
     }
-    @Test void chatRateLimitsPerIp() throws Exception {
-        for (int i = 0; i < 10; i++)
-            mvc.perform(post("/api/ai/chat").with(csrf()).with(ip("10.23.0.1")).contentType("application/json").content(body("测试限流")));
-        mvc.perform(post("/api/ai/chat").with(csrf()).with(ip("10.23.0.1")).contentType("application/json").content(body("测试限流")))
-            .andExpect(status().isTooManyRequests());
+    @Test void missingModelDoesNotExhaustIpAllowance() throws Exception {
+        for (int i = 0; i < 35; i++)
+            mvc.perform(post("/api/ai/chat").with(csrf()).with(ip("10.23.0.1")).contentType("application/json").content(body("测试限流")))
+                .andExpect(status().isServiceUnavailable());
     }
     @Test void actionPlannerRequiresCsrfAndValidatesInputBeforeKeyCheck() throws Exception {
         mvc.perform(post("/api/ai/actions").contentType("application/json").content("{\"message\":\"切换深色模式\"}"))
