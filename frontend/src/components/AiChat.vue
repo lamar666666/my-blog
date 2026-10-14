@@ -40,7 +40,7 @@ function checked(signal:AbortSignal) { ensureActive(signal);if(route.path.starts
 // them, so page actions read as someone operating the site, not teleporting.
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches
 const cursor=reactive({x:0,y:0,on:false,press:false})
-function showCursor(){if(reducedMotion)return;if(!cursor.on){cursor.x=Math.min(innerWidth-30,Math.max(30,innerWidth*0.8));cursor.y=Math.min(innerHeight-30,Math.max(30,innerHeight*0.74))}cursor.on=true}
+function showCursor(){if(!cursor.on){cursor.x=Math.min(innerWidth-30,Math.max(30,innerWidth*0.8));cursor.y=Math.min(innerHeight-30,Math.max(30,innerHeight*0.74))}cursor.on=true}
 function hideCursor(){cursor.on=false;cursor.press=false}
 function delay(ms:number,signal:AbortSignal){return new Promise<void>((resolve,reject)=>{const t=setTimeout(()=>{signal.removeEventListener('abort',cancel);resolve()},ms);const cancel=()=>{clearTimeout(t);reject(Error('操作已停止'))};signal.addEventListener('abort',cancel,{once:true})})}
 const visible=(el:Element|null|undefined):el is HTMLElement=>{
