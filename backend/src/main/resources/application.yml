@@ -46,6 +46,13 @@ app:
     base-url: ${AI_BASE_URL:https://api.deepseek.com}
     model: ${AI_MODEL:deepseek-chat}
     max-tokens: ${AI_MAX_TOKENS:600}
+    native-tools-enabled: ${AI_NATIVE_TOOLS_ENABLED:false}
+    stream-usage-enabled: ${AI_STREAM_USAGE_ENABLED:true}
+    graph:
+      max-model-calls: ${AI_GRAPH_MAX_MODEL_CALLS:12}
+      token-budget: ${AI_GRAPH_TOKEN_BUDGET:32000}
+      execution-millis: ${AI_GRAPH_EXECUTION_MILLIS:180000}
+      model-retries: ${AI_GRAPH_MODEL_RETRIES:1}
     request-timeout-seconds: ${AI_REQUEST_TIMEOUT_SECONDS:60}
     rate-limit:
       ip-limit: ${AI_RATE_LIMIT_IP_LIMIT:30}

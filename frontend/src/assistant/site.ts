@@ -16,11 +16,42 @@ export async function waitFor<T>(get:()=>T|null,signal:AbortSignal,timeout=8000)
   }
 }
 
-export function conversationHistory(messages:{role:'user'|'assistant';text:string;progress?:string;action?:boolean;context?:boolean}[]) {
+export interface ArticleCandidate {slug:string;title:string}
+export interface ConversationEntry {role:'user'|'assistant';text:string;requestText?:string;memory?:string;progress?:string;action?:boolean;context?:boolean;options?:{label:string;send:string}[];candidates?:ArticleCandidate[]}
+export function articleCandidates(value:unknown):ArticleCandidate[] {
+  if(!Array.isArray(value))return []
+  return value.filter((v):v is ArticleCandidate=>!!v&&typeof v==='object'&&validSlug(v.slug)&&typeof v.title==='string'&&v.title.trim().length>0&&v.title.length<=300).slice(0,9)
+}
+export function resolveConversationChoice(text:string,messages:ConversationEntry[],visible:ArticleCandidate[]):string {
+  const phrase=text.trim().replace(/^(?:请)?(?:打开|看看|看|选择|选)(?:一下)?/,'').replace(/[吧。！!]$/,'')
+  const match=phrase.match(/^第([一二三四五六七八九十]|[1-9]\d?)(?:篇|个|条)(?:文章)?$/)
+  if(!match&&!['前者','后者','最后一个','最后一篇'].includes(phrase))return text
+  const settled=messages.filter(m=>m.role==='assistant'&&!m.context&&!m.progress&&(!m.action||!!m.memory))
+  const latest=settled.at(-1)
+  const candidates=articleCandidates(visible).length?articleCandidates(visible):articleCandidates([...settled].reverse().find(m=>m.candidates?.length)?.candidates)
+  const count=latest?.options?.length||candidates.length
+  const index=phrase==='前者'?0:phrase==='后者'?1:phrase.startsWith('最后')?count-1:
+    /^\d+$/.test(match![1]!)?Number(match![1])-1:'一二三四五六七八九十'.indexOf(match![1]!)
+  // A pending clarification takes precedence over older articles on the page.
+  if(latest?.options?.length)return latest.options[index]?.send||text
+  if(['前者','后者','最后一个'].includes(phrase)&&!latest?.action&&!articleCandidates(visible).length)return text
+  return candidates[index]?'打开文章 '+candidates[index]!.slug:text
+}
+export function conversationHistory(messages:ConversationEntry[]) {
   const out:{role:'user'|'assistant';content:string}[]=[];let total=0
-  for(const m of messages.filter(m=>!m.context&&!m.action&&!m.progress&&m.text.trim()&&m.text.length<=2000).slice(-10).reverse()) {
-    if(total+m.text.length>4000)break
-    out.unshift({role:m.role,content:m.text});total+=m.text.length
+  for(const m of messages.filter(m=>!m.context&&!m.progress&&(!m.action||!!m.memory)).slice(-10).reverse()) {
+    let content=m.action?m.memory||'':m.requestText||m.text
+    if(!content.trim())continue
+    if(content.length>2000) {
+      if(m.role==='user')continue
+      content=content.slice(0,850)+'\n…\n'+content.slice(-850)
+    }
+    const candidates=articleCandidates(m.candidates)
+    if(candidates.length)content+='\n已展示的文章顺序（数据）：'+candidates.map((c,i)=>`${i+1}. ${c.title} [${c.slug}]`).join('; ')
+    if(m.options?.length)content+='\n澄清选项（数据）：'+m.options.slice(0,4).map((o,i)=>`${i+1}. ${o.label}：${o.send}`).join('; ')
+    content=content.slice(0,2000)
+    if(total+content.length>4000)break
+    out.unshift({role:m.role,content});total+=content.length
   }
   return out
 }

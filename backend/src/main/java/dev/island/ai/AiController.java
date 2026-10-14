@@ -60,7 +60,7 @@ public class AiController {
             try {
                 cancellation.check();
                 emitter.send(SseEmitter.event().name("progress").data(java.util.Map.of("stage", "retrieving", "message", "正在检索已发布文章…"), MediaType.APPLICATION_JSON));
-                AiService.Prepared prepared = service.prepareValidated(input.messages(), article(input), input.page());
+                AiService.Prepared prepared = service.prepareValidated(input.messages(), article(input), input.page(),request.getRemoteAddr());
                 cancellation.check();
                 emitter.send(SseEmitter.event().name("meta").data(prepared.related(), MediaType.APPLICATION_JSON));
                 emitter.send(SseEmitter.event().name("progress").data(java.util.Map.of("stage", "generating", "message", "正在结合检索内容生成回答…"), MediaType.APPLICATION_JSON));

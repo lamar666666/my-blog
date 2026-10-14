@@ -5,6 +5,7 @@ import dev.island.ai.AiController.Message;
 import dev.island.article.Article;
 import dev.island.article.ArticleMapper;
 import dev.island.article.TextMatch;
+import dev.island.ai.graph.GraphTelemetry;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -41,11 +42,19 @@ public class AiService {
     private final int maxTokens;
     @Value("${app.ai.request-timeout-seconds:60}")
     private int requestTimeoutSeconds = 60;
+    @Value("${app.ai.native-tools-enabled:false}")
+    private boolean nativeToolsEnabled = false;
+    @Value("${app.ai.stream-usage-enabled:true}")
+    private boolean streamUsageEnabled = true;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     private final AiRateLimiter rateLimiter;
     private final ConcurrentHashMap<String, Long> answerContinuations = new ConcurrentHashMap<>();
+    private record RetrievalQuery(String text, long expiresAt) {}
+    private final ConcurrentHashMap<String, RetrievalQuery> retrievalQueries = new ConcurrentHashMap<>();
     public record Result(String reply, List<Related> related) {}
-    public record Prepared(List<Map<String, Object>> payload, List<Related> related) {}
+    public record Prepared(List<Map<String, Object>> payload, List<Related> related,String retrievalQuery) {
+        public Prepared(List<Map<String,Object>> payload,List<Related> related){this(payload,related,"");}
+    }
     public record Related(String slug, String title, String excerpt, String path) {
         public Related(String slug,String title,String excerpt) {this(slug,title,excerpt,"/articles/"+slug);}
     }
@@ -80,9 +89,11 @@ public class AiService {
         return new Result(call(prepared.payload(), maxTokens), prepared.related());
     }
     public Result completeChat(Prepared prepared) {return new Result(call(prepared.payload(),maxTokens),prepared.related());}
-    public String structuredCompletion(List<Map<String,Object>> payload) {return call(payload,1100,true);}
+    public String structuredCompletion(List<Map<String,Object>> payload) {return call(payload,1100,true,nativeToolsEnabled);}
+    /** Internal bounded JSON completion, independent of browser function capability. */
+    public String jsonCompletion(List<Map<String,Object>> payload,int maxTokens) {return call(payload,Math.max(100,Math.min(2000,maxTokens)),true,false);}
     public Prepared prepare(List<Message> messages,String address,String pinnedSlug,AiController.Page page) {
-        validateChat(messages,address); return prepareValidated(messages,pinnedSlug,page);
+        validateChat(messages,address); return prepareValidated(messages,pinnedSlug,page,address);
     }
     public void validatePage(AiController.Page page) {
         if(page==null)return;
@@ -91,7 +102,7 @@ public class AiService {
 
     public Prepared prepare(List<Message> messages, String address, String pinnedSlug) {
         validateChat(messages, address);
-        return prepareValidated(messages, pinnedSlug);
+        return prepareValidated(messages, pinnedSlug, null, address);
     }
 
     public void validateChat(List<Message> messages, String address) {
@@ -101,6 +112,13 @@ public class AiService {
     public void reserveAnswerContinuation(List<Message> messages,String address) {
         answerContinuations.entrySet().removeIf(e->e.getValue()<System.currentTimeMillis());
         answerContinuations.put(continuationKey(messages,address),System.currentTimeMillis()+120000);
+    }
+    public void reserveAnswerContinuation(List<Message> messages,String address,String query) {
+        reserveAnswerContinuation(messages,address);
+        long now=System.currentTimeMillis();
+        retrievalQueries.entrySet().removeIf(e->e.getValue().expiresAt()<now);
+        if(query!=null&&!query.isBlank()&&query.length()<=500&&!query.matches("(?s).*[\\x00-\\x1f\\x7f].*"))
+            retrievalQueries.put(continuationKey(messages,address),new RetrievalQuery(query.trim(),now+120000));
     }
     private String continuationKey(List<Message> messages,String address) {return address+":"+json.writeValueAsString(messages);}
     private void validateChat(List<Message> messages,String address,boolean allowContinuation) {
@@ -120,13 +138,28 @@ public class AiService {
         return prepareValidated(messages,pinnedSlug,null);
     }
     public Prepared prepareValidated(List<Message> messages,String pinnedSlug,AiController.Page page) {
+        return prepareValidated(messages,pinnedSlug,page,null);
+    }
+    public Prepared prepareValidated(List<Message> messages,String pinnedSlug,AiController.Page page,String address) {
+        return prepareValidated(messages,pinnedSlug,page,address,null);
+    }
+    /** Internal graph retry: caller already admitted the turn; never consumes a continuation. */
+    public Prepared prepareWithQuery(List<Message> messages,String pinnedSlug,AiController.Page page,String address,String query) {
+        if(query==null||query.isBlank()||query.length()>500||query.chars().anyMatch(Character::isISOControl))throw new IllegalArgumentException("Invalid retrieval query");
+        return prepareValidated(messages,pinnedSlug,page,address,query.trim());
+    }
+    private Prepared prepareValidated(List<Message> messages,String pinnedSlug,AiController.Page page,String address,String queryOverride) {
         Message last = messages.get(messages.size() - 1);
         List<Article> articles = mapper.selectList(new QueryWrapper<Article>().eq("published", true).orderByDesc("published_at")).stream().filter(a->Boolean.TRUE.equals(a.published)).toList();
-        List<dev.island.embedding.RetrievalService.Match> ranking = retrieval.rank(last.content(), articles);
-        if (ranking.isEmpty()) ranking = TextMatch.ranked(articles, last.content()).stream()
+        RetrievalQuery rewritten=address==null||queryOverride!=null?null:retrievalQueries.remove(continuationKey(messages,address));
+        String retrievalQuery = queryOverride!=null?queryOverride:rewritten!=null&&rewritten.expiresAt()>System.currentTimeMillis()
+            ?rewritten.text():followupQuery(messages, pinnedSlug, articles);
+        List<dev.island.embedding.RetrievalService.Match> ranking = retrieval.rank(retrievalQuery, articles);
+        if (ranking.isEmpty()) ranking = TextMatch.ranked(articles, retrievalQuery).stream()
                 .map(e -> new dev.island.embedding.RetrievalService.Match(e.getKey(), e.getValue(), excerpt(e.getKey()))).toList();
         Map<String, String> snippets = new HashMap<>();
-        for (var m : ranking) snippets.put(m.article().slug, m.snippet());
+        for (var m : ranking) snippets.put(m.article().slug,
+            m.snippet()==null||m.snippet().isBlank()?excerpt(m.article()):m.snippet());
         List<Article> matched = new ArrayList<>(ranking.stream().filter(m -> m.score() > 0 && articles.contains(m.article())).limit(3).map(dev.island.embedding.RetrievalService.Match::article).toList());
         if(page!=null&&"/notes".equals(page.path())) {
             for(Article note:articles.stream().filter(a->"生活随记".equals(a.category)).limit(2).toList()) {
@@ -148,10 +181,31 @@ public class AiService {
         String question=last.content();
         for(var source:SiteKnowledge.sources()) {
             boolean relevant=page!=null&&source.path().equals(page.path());
-            relevant |= switch(source.path()) {case "/projects"->question.matches("(?s).*(项目|宠物|Pet|pet|下载|游戏|鸭|花园|数据保存|数据.*(位置|在哪)).*");case "/about"->question.matches("(?s).*(作者|站长|lamar|关于).*" );case "/atlas"->question.contains("岛图");case "/notes"->question.contains("随记");default->false;};
+            relevant |= switch(source.path()) {case "/projects"->question.matches("(?s).*(项目|宠物|Pet|pet|下载|游戏|鸭|花园|数据保存|助手|LangGraph|技术栈|数据.*(位置|在哪)).*");case "/about"->question.matches("(?s).*(作者|站长|lamar|关于).*" );case "/atlas"->question.contains("岛图");case "/notes"->question.contains("随记");case "/roundtable"->question.contains("圆桌");default->false;};
             if(relevant)related.add(new Related(source.slug(),source.title(),source.excerpt(),source.path()));
         }
-        return new Prepared(payload,List.copyOf(related));
+        return new Prepared(payload,List.copyOf(related),retrievalQuery);
+    }
+
+    private String followupQuery(List<Message> messages, String pinnedSlug, List<Article> articles) {
+        String last = messages.get(messages.size() - 1).content().trim();
+        // Legacy/manual Q&A fallback: preserve bounded context rather than rely
+        // on a small list of Chinese follow-up phrases. Auto mode uses the
+        // planner's standalone retrieval query in the same model call.
+        if (messages.size()==1) return last;
+        List<String> context = new ArrayList<>();
+        articles.stream().filter(a -> a.slug.equals(pinnedSlug)).findFirst()
+            .ifPresent(a -> context.add(a.title));
+        for (int i = messages.size() - 2; i >= 0; i--) {
+            Message previous = messages.get(i);
+            if ("user".equals(previous.role()) && previous.content().length() > 3
+                    && !previous.content().matches("(?:打开文章 [a-zA-Z0-9-]+|第[一二三四五六七八九十0-9]+篇)")) {
+                context.add(previous.content().substring(0, Math.min(250, previous.content().length())));
+                break;
+            }
+        }
+        context.add(last);
+        return String.join(" ", context);
     }
 
     private static String excerpt(Article a) {
@@ -247,22 +301,30 @@ public class AiService {
 
     public void streamChat(Prepared prepared, java.util.function.Consumer<String> onDelta, StreamCancellation cancellation) {
         cancellation.deadline(Duration.ofSeconds(90));
+        boolean attempted=false,success=false,reported=false;
+        int promptTokens=0,completionTokens=0;
+        long started=0;
         try {
             cancellation.check();
-            String body = json.writeValueAsString(Map.of("model", model, "max_tokens", maxTokens, "temperature", 0.4,
+            var requestBody=new HashMap<String,Object>(Map.of("model", model, "max_tokens", maxTokens, "temperature", 0.4,
                 "thinking", Map.of("type", "disabled"), "stream", true, "messages", prepared.payload()));
+            if(streamUsageEnabled)requestBody.put("stream_options",Map.of("include_usage",true));
+            String body=json.writeValueAsString(requestBody);
             HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + "/chat/completions"))
                 .timeout(Duration.ofSeconds(90))
                 .header("Authorization", "Bearer " + apiKey)
                 .header("Content-Type", "application/json")
                 .header("Accept", "text/event-stream")
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build();
+            GraphTelemetry.beforeModel(maxTokens);
+            attempted=true;started=System.nanoTime();
             HttpResponse<java.io.InputStream> response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
             try (java.io.InputStream responseBody = response.body()) {
             cancellation.attachBody(responseBody);
             try {
             if (response.statusCode() == 401 || response.statusCode() == 403) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 服务密钥配置有误，请联系站长");
             if (response.statusCode() == 429) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "AI 服务繁忙，请稍后再试");
+            if(java.util.Set.of(400,404,422).contains(response.statusCode()))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"AI 请求参数不被服务支持，请检查模型配置");
             if (response.statusCode() != 200) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 服务暂时不可用，请稍后再试");
             try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(responseBody, java.nio.charset.StandardCharsets.UTF_8))) {
                 String line;
@@ -273,19 +335,29 @@ public class AiService {
                     if ("[DONE]".equals(data)) break;
                     if (data.isEmpty()) continue;
                     tools.jackson.databind.JsonNode node = json.readTree(data);
+                    var usage=node.path("usage");
+                    if(usage.path("prompt_tokens").isIntegralNumber()&&usage.path("completion_tokens").isIntegralNumber()
+                            &&usage.path("prompt_tokens").asLong()>=0&&usage.path("completion_tokens").asLong()>=0
+                            &&usage.path("prompt_tokens").asLong()<=Integer.MAX_VALUE&&usage.path("completion_tokens").asLong()<=Integer.MAX_VALUE) {
+                        // Usage frames describe cumulative request totals; repeated frames must not double count.
+                        reported=true;promptTokens=Math.max(promptTokens,usage.path("prompt_tokens").asInt());
+                        completionTokens=Math.max(completionTokens,usage.path("completion_tokens").asInt());
+                    }
                     tools.jackson.databind.JsonNode delta = node.path("choices").path(0).path("delta").path("content");
                     if (delta.isTextual() && !delta.asText().isEmpty()) onDelta.accept(delta.asText());
                 }
             }
             } finally { cancellation.detachBody(responseBody); }
             }
-        } catch (ResponseStatusException e) { throw e; }
+            cancellation.check();success=true;
+        } catch (ResponseStatusException e) {GraphTelemetry.event("MODEL_ERROR",Map.of("httpStatus",e.getStatusCode().value(),"kind",e.getStatusCode().value()==400?"configuration_or_parameters":"upstream_or_budget"));throw e;}
         catch (Exception e) {
             if (e instanceof InterruptedException) Thread.currentThread().interrupt();
             if (cancellation.isCancelled()) throw new java.util.concurrent.CancellationException("AI stream cancelled");
-            log.warn("ai stream failed: {}", e.toString());
+            log.warn("ai stream failed exception={}", e.getClass().getSimpleName());
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 服务暂时不可用，请稍后再试");
         }
+        finally {if(attempted)GraphTelemetry.modelFinished((System.nanoTime()-started)/1_000_000,promptTokens,completionTokens,reported,success);}
     }
 
     private String systemPrompt(List<Article> articles, List<Article> matched, Map<String, String> snippets, String pinnedSlug) {
@@ -355,7 +427,7 @@ public class AiService {
                 default -> throw new IllegalArgumentException("不支持的操作");
             };
         } catch (IllegalArgumentException e) { throw e; }
-        catch (ResponseStatusException e) { throw e; }
+        catch (ResponseStatusException e) {throw e;}
         catch (RuntimeException e) { log.warn("ai assist failed: {}", e.toString()); throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 服务暂时不可用"); }
     }
 
@@ -374,27 +446,57 @@ public class AiService {
     }
 
     private String call(List<Map<String, Object>> payload, int maxTokens, boolean structured) {
+        return call(payload,maxTokens,structured,false);
+    }
+    private String call(List<Map<String, Object>> payload, int maxTokens, boolean structured,boolean nativeTools) {
+        boolean attempted=false,success=false,reported=false;
+        int promptTokens=0,completionTokens=0;
+        long started=0;
         try {
             Map<String, Object> requestBody = new java.util.HashMap<>(Map.of("model", model, "max_tokens", maxTokens, "temperature", 0.4,
                 "thinking", Map.of("type", "disabled"), "messages", payload));
-            if (structured) requestBody.put("response_format", Map.of("type", "json_object"));
+            if (structured) {
+                if(nativeTools) {
+                    requestBody.put("tools",new AssistantModelProtocol(json).nativeTools());
+                    requestBody.put("tool_choice","required");
+                    var nativePayload=new ArrayList<>(payload);
+                    int systemEnd=0;while(systemEnd<nativePayload.size()&&"system".equals(nativePayload.get(systemEnd).get("role")))systemEnd++;
+                    nativePayload.add(systemEnd,Map.of("role","system","content","本次输出协议使用函数工具返回规划：操作调用相应工具；知识问题或澄清调用assistant_response。原JSON示例只说明字段含义，不输出文本JSON。函数调用只提出计划，绝不执行或代表成功。所有原有目录、上下文和安全规则仍适用。"));
+                    requestBody.put("messages",nativePayload);
+                } else requestBody.put("response_format", Map.of("type", "json_object"));
+            }
             String body = json.writeValueAsString(requestBody);
             HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + "/chat/completions"))
                 .timeout(Duration.ofSeconds(Math.max(10, Math.min(120, requestTimeoutSeconds))))
                 .header("Authorization", "Bearer " + apiKey)
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body)).build();
+            GraphTelemetry.beforeModel(maxTokens);
+            attempted=true;started=System.nanoTime();
             HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() == 401 || response.statusCode() == 403) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 服务密钥配置有误，请联系站长");
             if (response.statusCode() == 429) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "AI 服务繁忙，请稍后再试");
+            if(java.util.Set.of(400,404,422).contains(response.statusCode()))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"AI 请求参数不被服务支持，请检查模型配置");
             if (response.statusCode() != 200) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 服务暂时不可用，请稍后再试");
-            Completion completion = json.readValue(response.body(), Completion.class);
-            if (completion.usage() != null) log.info("ai chat tokens prompt={} completion={}", completion.usage().prompt_tokens(), completion.usage().completion_tokens());
-            String content = completion.choices() == null || completion.choices().isEmpty() ? null : completion.choices().get(0).message().content();
+            var root=json.readTree(response.body());
+            var usage=root.path("usage");
+            reported=usage.path("prompt_tokens").isIntegralNumber()&&usage.path("completion_tokens").isIntegralNumber()
+                &&usage.path("prompt_tokens").asLong()>=0&&usage.path("completion_tokens").asLong()>=0
+                &&usage.path("prompt_tokens").asLong()<=Integer.MAX_VALUE&&usage.path("completion_tokens").asLong()<=Integer.MAX_VALUE;
+            if(reported){promptTokens=usage.path("prompt_tokens").asInt();completionTokens=usage.path("completion_tokens").asInt();log.info("ai chat tokens prompt={} completion={}",promptTokens,completionTokens);}
+            var message=root.path("choices").path(0).path("message");
+            if(structured){
+                String proposal=nativeTools?new AssistantModelProtocol(json).structured(json.convertValue(message,Map.class),true)
+                    :message.path("content").isString()?message.path("content").asText().trim():"{}";
+                success=!proposal.equals("{}");return proposal;
+            }
+            String content=message.path("content").isString()?message.path("content").asText():null;
+            success=true;
             return content == null || content.isBlank() ? "这次没想好怎么回答，换个问法试试。" : content.trim();
         } catch (HttpTimeoutException e) { throw new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT, "AI 响应超时，请稍后再试"); }
-        catch (ResponseStatusException e) { throw e; }
-        catch (Exception e) { log.warn("ai chat failed: {}", e.toString()); throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 服务暂时不可用，请稍后再试"); }
+        catch (ResponseStatusException e) {GraphTelemetry.event("MODEL_ERROR",Map.of("httpStatus",e.getStatusCode().value(),"kind",e.getStatusCode().value()==400?"configuration_or_parameters":"upstream_or_budget"));throw e;}
+        catch (Exception e) { log.warn("ai chat failed exception={}", e.getClass().getSimpleName()); throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "AI 服务暂时不可用，请稍后再试"); }
+        finally {if(attempted)GraphTelemetry.modelFinished((System.nanoTime()-started)/1_000_000,promptTokens,completionTokens,reported,success);}
     }
 
 }

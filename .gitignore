@@ -9,3 +9,6 @@ backend/target/
 *.tsbuildinfo
 .idea/
 .DS_Store
+
+target/
+*.tgz

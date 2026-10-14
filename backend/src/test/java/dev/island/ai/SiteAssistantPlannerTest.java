@@ -16,6 +16,38 @@ class SiteAssistantPlannerTest {
         Article a = new Article(); a.id=1L; a.slug=slug; a.title="Title "+slug;a.content="Body "+slug;a.excerpt="Summary";a.published=published; a.category="AI"; a.tags="Java, RAG"; return a;
     }
     final List<Article> catalog=List.of(article("known",true),article("draft",false));
+    @Test void resolvedArticleChoiceDoesNotRepeatModelClarification() {
+        AiService ai=mock(AiService.class); ArticleMapper articles=mock(ArticleMapper.class);
+        when(articles.selectList(any())).thenReturn(catalog);
+        var planner=new SiteAssistantPlanner(ai,articles,mock(CommentMapper.class),new ObjectMapper());
+        var turn=planner.plan(new AiController.Turn(List.of(new AiController.Message("user","打开文章 known")),null),"ip");
+        assertEquals("actions",turn.intent());assertEquals("known",turn.actions().get(0).get("slug"));
+        verify(ai,never()).structuredCompletion(anyList());
+        var hidden=planner.plan(new AiController.Turn(List.of(new AiController.Message("user","打开文章 draft")),null),"ip");
+        assertEquals("clarify",hidden.intent());assertTrue(hidden.actions().isEmpty());
+    }
+    @Test void answerQueryIsInternalBoundedDataAndCannotCarryActions() {
+        AiService ai=mock(AiService.class);ArticleMapper articles=mock(ArticleMapper.class);
+        when(articles.selectList(any())).thenReturn(catalog);
+        String raw="{\"intent\":\"answer\",\"actions\":[],\"message\":\"\",\"retrievalQuery\":\"线程池核心线程和最大线程的区别\"}";
+        when(ai.structuredCompletion(anyList())).thenReturn(raw);
+        var planner=new SiteAssistantPlanner(ai,articles,mock(CommentMapper.class),new ObjectMapper());
+        var messages=List.of(new AiController.Message("user","那两者的区别呢"));
+        assertEquals("answer",planner.plan(new AiController.Turn(messages,null),"visitor").intent());
+        verify(ai).reserveAnswerContinuation(messages,"visitor","线程池核心线程和最大线程的区别");
+        assertThrows(ResponseStatusException.class,()->planner.validate(raw.replace("\"answer\"","\"actions\""),catalog,null));
+        assertThrows(ResponseStatusException.class,()->planner.validate(raw.replace("线程池核心线程和最大线程的区别","x".repeat(501)),catalog,null));
+    }
+    @Test void repeatedArticleQuestionGetsConcretePublishedChoices() {
+        AiService ai=mock(AiService.class); ArticleMapper articles=mock(ArticleMapper.class);
+        when(articles.selectList(any())).thenReturn(catalog);
+        when(ai.structuredCompletion(anyList())).thenReturn("{\"intent\":\"clarify\",\"actions\":[],\"message\":\"你希望打开哪篇Java文章？\"}");
+        var planner=new SiteAssistantPlanner(ai,articles,mock(CommentMapper.class),new ObjectMapper());
+        var messages=List.of(new AiController.Message("user","找Java文章"),new AiController.Message("assistant","你希望打开哪篇Java文章？"),new AiController.Message("user","第一篇"));
+        var turn=planner.plan(new AiController.Turn(messages,null),"ip");
+        assertNotEquals("你希望打开哪篇Java文章？",turn.message());
+        assertEquals(List.of("打开文章 known"),turn.options().stream().map(o->o.get("send")).toList());
+    }
     String reply(String intent,String actions) { return "{\"intent\":\""+intent+"\",\"actions\":"+actions+",\"message\":\"继续\"}"; }
     @Test void clarificationCannotCarryEffects() {
         assertEquals("answer",planner.validate(reply("answer","[]"),catalog,null).intent());
@@ -133,7 +165,7 @@ class SiteAssistantPlannerTest {
         String prompt=capture.getValue().get(0).get("content").toString();
         assertTrue(prompt.contains("未使用的可选字段必须省略"));assertTrue(prompt.contains("page 必须是 JSON 字符串"));
         assertFalse(prompt.contains("\"intent\":\"answer或actions或clarify\""));
-        assertTrue(prompt.contains("{\"intent\":\"answer\",\"actions\":[],\"message\":\"\"}"));
+        assertTrue(prompt.contains("{\"intent\":\"answer\",\"actions\":[],\"message\":\"\",\"retrievalQuery\":"));
         assertTrue(prompt.contains("{\"type\":\"browse_articles\",\"category\":\"AI 应用\",\"tag\":\"RAG\"}"));
         assertTrue(prompt.contains("{\"type\":\"open_article\",\"slug\":\"rag-practice\"}"));
         assertTrue(prompt.contains("{\"intent\":\"actions\",\"actions\":[{\"type\":\"browse_articles\",\"category\":\"AI 应用\",\"tag\":\"RAG\"},{\"type\":\"open_article\",\"slug\":\"rag-practice\"}],\"message\":\"\"}"));

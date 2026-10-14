@@ -1,5 +1,247 @@
 import { PROJECTS } from './catalog.ts'
 export type Action = {type:'search';query:string}|{type:'open_article';slug:string}|{type:'open_page';path:string}|{type:'locate_heading';text:string}|{type:'scroll_to';text:string}|{type:'set_theme';theme:'light'|'dark'}|{type:'browse_articles';query?:string;category?:string;tag?:string;page?:string}|{type:'show_comments';slug:string}|{type:'prepare_comment';slug:string;content:string;nickname?:string;parentId?:string}|{type:'copy_article_link';slug:string}|{type:'open_project';project:'blog'|'lamar-pet'|'atlas';destination:'details'|'source'|'download'}|{type:'open_game';game:'duck'|'garden'}|{type:'atlas_article';slug:string}
+export interface ToolMetadata {name:Action['type'];description:string;required:string[];allowed:string[];parameterTypes:Record<string,'string'>;confirmation:'none'|'visitor_submit'|'visitor_click'|'external_or_download';replayPolicy:'never'}
+/** Mirrored from AssistantToolRegistry; AssistantRegistryTest verifies exact consistency. */
+export const TOOL_REGISTRY:Readonly<Record<Action['type'],ToolMetadata>>=Object.fromEntries((JSON.parse(/* tool-registry:start */
+`[
+  {
+    "name": "search",
+    "description": "搜索公开文章",
+    "required": [
+      "type",
+      "query"
+    ],
+    "allowed": [
+      "type",
+      "query"
+    ],
+    "parameterTypes": {
+      "query": "string"
+    },
+    "confirmation": "none",
+    "replayPolicy": "never"
+  },
+  {
+    "name": "open_article",
+    "description": "打开已发布文章",
+    "required": [
+      "type",
+      "slug"
+    ],
+    "allowed": [
+      "type",
+      "slug"
+    ],
+    "parameterTypes": {
+      "slug": "string"
+    },
+    "confirmation": "none",
+    "replayPolicy": "never"
+  },
+  {
+    "name": "open_page",
+    "description": "打开公开站点页面",
+    "required": [
+      "type",
+      "path"
+    ],
+    "allowed": [
+      "type",
+      "path"
+    ],
+    "parameterTypes": {
+      "path": "string"
+    },
+    "confirmation": "none",
+    "replayPolicy": "never"
+  },
+  {
+    "name": "locate_heading",
+    "description": "定位已打开文章的正文小节",
+    "required": [
+      "type",
+      "text"
+    ],
+    "allowed": [
+      "type",
+      "text"
+    ],
+    "parameterTypes": {
+      "text": "string"
+    },
+    "confirmation": "none",
+    "replayPolicy": "never"
+  },
+  {
+    "name": "scroll_to",
+    "description": "定位已打开页面的内容",
+    "required": [
+      "type",
+      "text"
+    ],
+    "allowed": [
+      "type",
+      "text"
+    ],
+    "parameterTypes": {
+      "text": "string"
+    },
+    "confirmation": "none",
+    "replayPolicy": "never"
+  },
+  {
+    "name": "set_theme",
+    "description": "切换浅色或深色主题",
+    "required": [
+      "type",
+      "theme"
+    ],
+    "allowed": [
+      "type",
+      "theme"
+    ],
+    "parameterTypes": {
+      "theme": "string"
+    },
+    "confirmation": "none",
+    "replayPolicy": "never"
+  },
+  {
+    "name": "browse_articles",
+    "description": "按公开目录筛选文章",
+    "required": [
+      "type"
+    ],
+    "allowed": [
+      "type",
+      "category",
+      "page",
+      "query",
+      "tag"
+    ],
+    "parameterTypes": {
+      "category": "string",
+      "page": "string",
+      "query": "string",
+      "tag": "string"
+    },
+    "confirmation": "none",
+    "replayPolicy": "never"
+  },
+  {
+    "name": "show_comments",
+    "description": "查看已发布文章的公开评论",
+    "required": [
+      "type",
+      "slug"
+    ],
+    "allowed": [
+      "type",
+      "slug"
+    ],
+    "parameterTypes": {
+      "slug": "string"
+    },
+    "confirmation": "none",
+    "replayPolicy": "never"
+  },
+  {
+    "name": "prepare_comment",
+    "description": "仅预填评论，访客确认后自行发布",
+    "required": [
+      "type",
+      "content",
+      "slug"
+    ],
+    "allowed": [
+      "type",
+      "content",
+      "nickname",
+      "parentId",
+      "slug"
+    ],
+    "parameterTypes": {
+      "content": "string",
+      "nickname": "string",
+      "parentId": "string",
+      "slug": "string"
+    },
+    "confirmation": "visitor_submit",
+    "replayPolicy": "never"
+  },
+  {
+    "name": "copy_article_link",
+    "description": "准备文章链接并等待访客点击复制",
+    "required": [
+      "type",
+      "slug"
+    ],
+    "allowed": [
+      "type",
+      "slug"
+    ],
+    "parameterTypes": {
+      "slug": "string"
+    },
+    "confirmation": "visitor_click",
+    "replayPolicy": "never"
+  },
+  {
+    "name": "atlas_article",
+    "description": "在岛图选中已发布文章标记",
+    "required": [
+      "type",
+      "slug"
+    ],
+    "allowed": [
+      "type",
+      "slug"
+    ],
+    "parameterTypes": {
+      "slug": "string"
+    },
+    "confirmation": "none",
+    "replayPolicy": "never"
+  },
+  {
+    "name": "open_project",
+    "description": "打开固定项目目录，外链与下载由访客确认",
+    "required": [
+      "type",
+      "destination",
+      "project"
+    ],
+    "allowed": [
+      "type",
+      "destination",
+      "project"
+    ],
+    "parameterTypes": {
+      "destination": "string",
+      "project": "string"
+    },
+    "confirmation": "external_or_download",
+    "replayPolicy": "never"
+  },
+  {
+    "name": "open_game",
+    "description": "准备游戏入口并等待访客点击进入",
+    "required": [
+      "type",
+      "game"
+    ],
+    "allowed": [
+      "type",
+      "game"
+    ],
+    "parameterTypes": {
+      "game": "string"
+    },
+    "confirmation": "visitor_click",
+    "replayPolicy": "never"
+  }
+]`
+/* tool-registry:end */) as ToolMetadata[]).map(tool=>[tool.name,tool])) as Record<Action['type'],ToolMetadata>
 export interface ActionPlan { actions:Action[]; message:string }
 export const PAGE_PATHS=['/','/articles','/atlas','/roundtable','/projects','/notes','/about'] as const
 const PAGE_NAMES:Record<string,string>={'/':'首页','/articles':'文章列表','/atlas':'岛图','/roundtable':'圆桌','/projects':'项目','/notes':'随记','/about':'关于'}
@@ -11,11 +253,11 @@ export function validatePlan(value:unknown):ActionPlan {
   if(!plain(value)||Object.keys(value).some(k=>!['actions','message'].includes(k))||typeof value.message!=='string'||value.message.length>500||!Array.isArray(value.actions)||value.actions.length>8) throw Error('页面操作计划格式无效')
   const actions:Action[]=value.actions.map(a=>{
     if(!plain(a))throw Error('页面操作指令无效')
-    const schemas:Record<string,string[]>={browse_articles:['type','query','category','tag','page'],show_comments:['type','slug'],prepare_comment:['type','slug','content','nickname','parentId'],copy_article_link:['type','slug'],open_project:['type','project','destination'],open_game:['type','game'],atlas_article:['type','slug']}
-    if(typeof a.type==='string'&&schemas[a.type]) {
-      if(Object.keys(a).some(k=>!schemas[a.type as string]!.includes(k)))throw Error('不支持的页面操作字段')
+    const metadata=typeof a.type==='string'&&Object.hasOwn(TOOL_REGISTRY,a.type)?TOOL_REGISTRY[a.type as Action['type']]:undefined
+    if(!metadata||Object.keys(a).some(k=>!metadata.allowed.includes(k))||metadata.required.some(k=>!Object.hasOwn(a,k)))throw Error('不支持的页面操作字段')
+    if(['browse_articles','show_comments','prepare_comment','copy_article_link','open_project','open_game','atlas_article'].includes(String(a.type))) {
       if(a.type==='browse_articles'&&Object.entries(a).every(([k,v])=>k==='type'||(k==='page'?typeof v==='string'&&/^[1-9]\d{0,3}$/.test(v)&&Number(v)<=1000:bounded(v,k==='query'?200:100))))return a as Action
-      if(['show_comments','copy_article_link','atlas_article'].includes(a.type)&&validSlug(a.slug))return a as Action
+      if(['show_comments','copy_article_link','atlas_article'].includes(String(a.type))&&validSlug(a.slug))return a as Action
       if(a.type==='prepare_comment'&&validSlug(a.slug)&&bounded(a.content,500)&&(a.nickname===undefined||bounded(a.nickname,30))&&(a.parentId===undefined||typeof a.parentId==='string'&&/^[1-9]\d{0,14}$/.test(a.parentId)&&Number.isSafeInteger(Number(a.parentId))))return a as Action
       if(a.type==='open_project'&&typeof a.project==='string'&&typeof a.destination==='string'&&['blog','lamar-pet','atlas'].includes(String(a.project))&&['details','source','download'].includes(a.destination)&&PROJECTS[a.project]?.[a.destination as 'details'|'source'|'download'])return a as Action
       if(a.type==='open_game'&&typeof a.game==='string'&&['duck','garden'].includes(String(a.game)))return a as Action
@@ -114,11 +356,16 @@ export function describeAction(a:Action) {
   return a.theme==='dark'?'切换深色主题':'切换浅色主题'
 }
 
-export function validateTurn(value:unknown):ActionPlan & {intent:'answer'|'actions'|'clarify';options?:{label:string;send:string}[]} {
-  if(!plain(value)||Object.keys(value).some(k=>!['intent','actions','message','options'].includes(k))||typeof value.intent!=='string'||!['answer','actions','clarify'].includes(value.intent))throw Error('助手响应格式无效')
+export function validateTurn(value:unknown):ActionPlan & {intent:'answer'|'actions'|'clarify';options?:{label:string;send:string}[];conversationReply?:string} {
+  if(!plain(value)||Object.keys(value).some(k=>!['intent','actions','message','options','conversationReply'].includes(k))||typeof value.intent!=='string'||!['answer','actions','clarify'].includes(value.intent))throw Error('助手响应格式无效')
   const plan=validatePlan({actions:value.actions,message:value.message})
   if(value.intent!=='actions'&&plan.actions.length)throw Error('问答响应包含意外操作')
   if(value.intent==='clarify'&&!plan.message.trim())throw Error('澄清消息不能为空')
+  let conversationReply:string|undefined
+  if(Object.hasOwn(value,'conversationReply')) {
+    if(value.intent!=='answer'||plan.actions.length||plan.message!==''||!bounded(value.conversationReply,200)||/(?:已(?:经)?(?:完成|打开|切换|复制|发布|下载|执行|提交)|操作完成)/s.test(value.conversationReply))throw Error('社交回复格式无效')
+    conversationReply=value.conversationReply.trim()
+  }
   let options:{label:string;send:string}[]|undefined
   if(value.options!==undefined){
     if(!Array.isArray(value.options)||value.options.length>4)throw Error('澄清选项格式无效')
@@ -126,5 +373,6 @@ export function validateTurn(value:unknown):ActionPlan & {intent:'answer'|'actio
     if(value.intent!=='clarify'&&options.length)throw Error('非澄清响应不能携带选项')
     if(!options.length)options=undefined
   }
-  return options?{...plan,intent:value.intent as 'answer'|'actions'|'clarify',options}:{...plan,intent:value.intent as 'answer'|'actions'|'clarify'}
+  const result={...plan,intent:value.intent as 'answer'|'actions'|'clarify',...(options?{options}:{}),...(conversationReply?{conversationReply}:{})}
+  return result
 }

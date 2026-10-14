@@ -27,12 +27,10 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class RetrievalService {
     private static final Logger log = LoggerFactory.getLogger(RetrievalService.class);
-    private static final int CHUNK_SIZE = 400;
     private static final int MIN_VECTOR_PERCENT = 45;
-    private static final int MIN_KEYWORD_SCORE = 30;
     private static final int SNIPPET_CHARS = 900;
 
-    /** 一条检索命中：所属文章、综合得分(0-100)、命中的正文片段。 */
+    /** 一条检索命中：所属文章、排名融合得分(0-100，非置信度)、命中的正文片段。 */
     public record Match(Article article, int score, String snippet) {}
 
     private final ArticleEmbeddingMapper embeddings;
@@ -103,20 +101,41 @@ public class RetrievalService {
         } catch (Exception e) { log.warn("embedding backfill failed: {}", e.toString()); }
     }
 
-    /** 混合检索：pgvector 相似度(0.7) + pg_search BM25(0.3)，全部在数据库内完成。返回命中片段。 */
+    /** RRF fuses rank positions; deterministic lexical evidence reranks ties. Scores are not confidence. */
     public List<Match> rank(String queryText, List<Article> candidates) {
-        if (candidates.isEmpty()) return List.of();
-        Map<Long, Integer> keyword = keywordScores(queryText);
-        Map<Long, double[]> vectorHits = new HashMap<>();   // articleId -> [similarityPercent, chunkIndex]
+        if (queryText == null || queryText.isBlank() || candidates == null || candidates.isEmpty()) return List.of();
+        var tokens = TextMatch.tokens(queryText);
+        List<Article> visible = candidates.stream().filter(a -> a != null && a.id != null && Boolean.TRUE.equals(a.published)).toList();
+        Map<Long, Article> allowed = new HashMap<>();
+        visible.forEach(a -> allowed.putIfAbsent(a.id, a));
+        Map<Long, Double> lexical = new HashMap<>();
+        for (Article a : allowed.values()) lexical.put(a.id, (double) lexicalScore(a, tokens));
+        Map<Long, Double> keyword = new HashMap<>();
+        try {
+            for (var row : articles.searchBm25(queryText, 20)) {
+                long id = ((Number) row.get("id")).longValue();
+                double score = ((Number) row.get("score")).doubleValue();
+                if (allowed.containsKey(id) && Double.isFinite(score) && score > 0) keyword.merge(id, score, Math::max);
+            }
+        } catch (Exception ignored) { }
+        // Keep a useful local keyword path when pg_search misses or is unavailable.
+        List<Long> localOrder = ordered(lexical);
+        List<Long> keywordOrder = new ArrayList<>(ordered(keyword));
+        for (Long id : localOrder) if (!keywordOrder.contains(id)) keywordOrder.add(id);
+        Map<Long, Double> similarities = new HashMap<>();
+        Map<Long, Integer> chunkIndices = new HashMap<>();
         if (enabled()) {
             try {
                 List<double[]> query = embed(List.of(queryText));
-                if (!query.isEmpty()) {
-                    String qv = json.writeValueAsString(query.get(0));
-                    for (Map<String, Object> row : embeddings.nearest(qv, 20)) {
-                        long id = ((Number) row.get("article_id")).longValue();
-                        double similarity = 1 - ((Number) row.get("distance")).doubleValue();
-                        vectorHits.put(id, new double[]{similarity * 100, ((Number) row.get("chunk_index")).doubleValue()});
+                if (query.size() != 1 || query.getFirst().length != 1024) throw new IllegalStateException("Invalid query vector dimensions");
+                for (double value : query.getFirst()) if (!Double.isFinite(value)) throw new IllegalStateException("Invalid query vector");
+                for (var row : embeddings.nearest(json.writeValueAsString(query.getFirst()), 20)) {
+                    long id = ((Number) row.get("article_id")).longValue();
+                    double similarity = 1 - ((Number) row.get("distance")).doubleValue();
+                    if (allowed.containsKey(id) && Double.isFinite(similarity) && similarity * 100 >= MIN_VECTOR_PERCENT
+                        && similarity > similarities.getOrDefault(id, -Double.MAX_VALUE)) {
+                        similarities.put(id, similarity);
+                        chunkIndices.put(id, ((Number) row.get("chunk_index")).intValue());
                     }
                 }
             } catch (Exception e) {
@@ -124,43 +143,77 @@ public class RetrievalService {
                 log.warn("vector rank failed: {}", e.toString());
             }
         }
-        var tokens = TextMatch.tokens(queryText);
+        Map<Long, Double> fusion = new HashMap<>();
+        fuse(fusion, keywordOrder); fuse(fusion, ordered(similarities));
+        // Cheap second-stage reranking: normalized literal evidence can move adjacent
+        // ranks, but its bounded contribution cannot swamp both retrieval channels.
+        double maxLexical = lexical.values().stream().mapToDouble(Double::doubleValue).max().orElse(0);
+        if (maxLexical > 0) fusion.replaceAll((id, value) -> value + 0.25 / 61 * lexical.getOrDefault(id, 0.0) / maxLexical);
+        List<Long> order = new ArrayList<>(fusion.keySet());
+        order.sort(Comparator.<Long>comparingDouble(fusion::get).reversed()
+            .thenComparing(Comparator.<Long>comparingDouble(id -> lexical.getOrDefault(id, 0.0)).reversed()).thenComparingLong(Long::longValue));
         List<Match> ranked = new ArrayList<>();
-        for (Article a : candidates) {
-            double[] hit = vectorHits.get(a.id);
-            int v = hit == null ? 0 : (int) Math.round(hit[0]);
-            int kw = keyword.getOrDefault(a.id, -1);
-            if (kw < 0) kw = Math.min(100, TextMatch.score(a, tokens) * 15);   // pg_search 不可用时退化本地关键词
-            if (v < MIN_VECTOR_PERCENT && kw < MIN_KEYWORD_SCORE) continue;
-            String snippet = hit == null ? "" : snippet(a.id, (int) hit[1]);
-            ranked.add(new Match(a, (int) Math.round(0.7 * v + 0.3 * kw), snippet));
+        for (Long id : order.stream().limit(20).toList()) {
+            Article a = allowed.get(id);
+            String evidence = chunkIndices.containsKey(id) ? snippet(id, chunkIndices.get(id)) : "";
+            if (evidence.isBlank()) evidence = keywordSnippet(a, tokens);
+            // Normalize the two RRF channels + bounded evidence bonus; never probability.
+            ranked.add(new Match(a, (int) Math.round(100 * 61 / 2.25 * fusion.get(id)), evidence));
         }
-        ranked.sort(Comparator.comparingInt(Match::score).reversed());
-        return ranked;
+        return List.copyOf(ranked);
     }
 
-    /** pg_search BM25 得分（归一化到 0-100）。索引/扩展不可用时返回空表。 */
-    private Map<Long, Integer> keywordScores(String queryText) {
-        try {
-            List<Map<String, Object>> rows = articles.searchBm25(queryText, 20);
-            Map<Long, Integer> scores = new HashMap<>();
-            double max = rows.stream().mapToDouble(r -> ((Number) r.get("score")).doubleValue()).max().orElse(1);
-            for (var r : rows) scores.put(((Number) r.get("id")).longValue(),
-                    (int) Math.round(((Number) r.get("score")).doubleValue() / max * 100));
-            return scores;
-        } catch (Exception e) { return Map.of(); }
+    private static List<Long> ordered(Map<Long, Double> scores) {
+        return scores.entrySet().stream().filter(e -> e.getValue() > 0)
+            .sorted(Map.Entry.<Long, Double>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
+            .map(Map.Entry::getKey).toList();
     }
-
+    private static void fuse(Map<Long, Double> scores, List<Long> ranks) {
+        for (int i = 0; i < Math.min(20, ranks.size()); i++) scores.merge(ranks.get(i), 1.0 / (60 + i + 1), Double::sum);
+    }
+    private static int lexicalScore(Article a, java.util.Set<String> tokens) {
+        int score = 0;
+        for (String token : tokens) {
+            if (contains(a.title, token)) score += 4;
+            if (contains(a.tags, token)) score += 3;
+            if (contains(a.category, token)) score += 2;
+            if (contains(a.excerpt, token)) score++;
+            if (contains(a.content, token)) score++;
+        }
+        return score;
+    }
+    private static boolean contains(String text, String token) { return text != null && text.toLowerCase(java.util.Locale.ROOT).contains(token); }
+    private static String keywordSnippet(Article a, java.util.Set<String> tokens) {
+        // Title/tag echoes help select an article, but are not body evidence.
+        Article body = new Article(); body.content = a.content;
+        List<String> parts = a.content == null || a.content.isBlank() ? chunks(a) : chunks(body);
+        String best = parts.getFirst(); int bestScore = -1;
+        for (String part : parts) {
+            int score = (int) tokens.stream().filter(token -> contains(part, token)).count();
+            if (score > bestScore) { best = part; bestScore = score; }
+        }
+        return best.substring(0, Math.min(SNIPPET_CHARS, best.length()));
+    }
     private String snippet(long articleId, int bestIndex) {
         try {
-            StringBuilder snippet = new StringBuilder();
-            for (Map<String, Object> row : embeddings.neighbors(articleId, Math.max(0, bestIndex - 1), bestIndex + 1)) {
+            // Prioritize the winning chunk: an oversized preceding neighbor must not hide the hit.
+            List<Map<String, Object>> rows = new ArrayList<>(embeddings.neighbors(articleId, Math.max(0, bestIndex - 1), bestIndex + 1));
+            rows.sort(Comparator.comparingInt(row -> Math.abs(((Number) row.get("chunk_index")).intValue() - bestIndex)));
+            StringBuilder result = new StringBuilder();
+            for (var row : rows) {
                 String text = (String) row.get("chunk_text");
-                if (snippet.length() + text.length() > SNIPPET_CHARS) break;
-                if (snippet.length() > 0) snippet.append("\n");
-                snippet.append(text);
+                if (text == null || text.isBlank()) continue;
+                if (!result.isEmpty() && result.indexOf(text) >= 0) continue;
+                int overlap = 0;
+                for (int n = Math.min(60, Math.min(result.length(), text.length())); n > 0; n--)
+                    if (result.substring(result.length() - n).equals(text.substring(0, n))) { overlap = n; break; }
+                text = text.substring(overlap);
+                int remaining = SNIPPET_CHARS - result.length() - (result.isEmpty() ? 0 : 1);
+                if (remaining <= 0) break;
+                if (!result.isEmpty()) result.append('\n');
+                result.append(text, 0, Math.min(remaining, text.length()));
             }
-            return snippet.toString();
+            return result.toString();
         } catch (Exception e) { return ""; }
     }
 
@@ -169,35 +222,7 @@ public class RetrievalService {
         catch (Exception ignored) {}
     }
 
-    static List<String> chunks(Article a) {
-        String content = a.content == null ? "" : a.content;
-        // 代码块保留语义但截断到 300 字，避免整块淹没正文权重
-        content = content.replaceAll("```(\\w*\\n?)([\\s\\S]*?)```",
-            java.util.regex.Matcher.quoteReplacement("\n代码:\n") +
-            "$2").replaceAll("[ \\t]+", " ");
-        List<String> paragraphs = new ArrayList<>();
-        for (String p : content.split("\n\\s*\n")) {
-            String clean = p.replaceAll("[#>*`\\[\\]()!|]", " ").replaceAll("\\s+", " ").trim();
-            if (clean.length() > 500) clean = clean.substring(0, 500);
-            if (!clean.isBlank()) paragraphs.add(clean);
-        }
-        String head = (a.title + "。" + (a.tags == null ? "" : a.tags) + "。" + (a.excerpt == null ? "" : a.excerpt))
-                .replaceAll("\\s+", " ").trim();
-        if (!head.isBlank()) paragraphs.add(0, head);
-        List<String> parts = new ArrayList<>();
-        StringBuilder current = new StringBuilder();
-        for (String p : paragraphs) {
-            if (current.length() > 0 && current.length() + p.length() + 1 > CHUNK_SIZE) {
-                parts.add(current.toString()); current.setLength(0);
-            }
-            if (current.length() > 0) current.append("\n");
-            current.append(p);
-            while (current.length() > CHUNK_SIZE) { parts.add(current.substring(0, CHUNK_SIZE)); current.delete(0, CHUNK_SIZE); }
-        }
-        if (current.length() > 0) parts.add(current.toString());
-        if (parts.isEmpty()) parts.add(head.isBlank() ? "空" : head);
-        return parts;
-    }
+    static List<String> chunks(Article a) { return SemanticChunker.chunks(a); }
 
     private List<double[]> embed(List<String> texts) throws Exception {
         String body = json.writeValueAsString(Map.of("model", model, "input", texts));
@@ -209,8 +234,7 @@ public class RetrievalService {
             .POST(HttpRequest.BodyPublishers.ofString(body)).build();
         HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() != 200) {
-            log.warn("embedding request body: {}", body.length() > 400 ? body.substring(0, 400) : body);
-            throw new IllegalStateException("embedding http " + response.statusCode() + " headers=" + response.headers().map() + " body=" + (response.body() == null ? "" : response.body().substring(0, Math.min(300, response.body().length()))));
+            throw new IllegalStateException("embedding http " + response.statusCode());
         }
         JsonNode root = json.readTree(response.body());
         List<double[]> vectors = new ArrayList<>();

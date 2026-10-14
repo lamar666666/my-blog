@@ -25,10 +25,18 @@ public class SecurityConfig {
     @Bean SecurityFilterChain security(HttpSecurity http, HttpSessionSecurityContextRepository repository) throws Exception {
         return http.authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.POST,"/api/ai/graph/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/ai/chat", "/api/ai/chat/stream", "/api/ai/actions", "/api/ai/turn", "/api/roundtable/stream", "/api/track", "/api/articles/*/comments").permitAll()
                 .requestMatchers("/api/auth/login", "/api/auth/logout", "/error").permitAll()
                 .anyRequest().denyAll())
+            // Install headers before asynchronous SSE writers can commit the
+            // response, avoiding concurrent mutation in the header writer.
+            .headers(headers -> headers.withObjectPostProcessor(new org.springframework.security.config.ObjectPostProcessor<org.springframework.security.web.header.HeaderWriterFilter>() {
+                @Override public <O extends org.springframework.security.web.header.HeaderWriterFilter> O postProcess(O filter) {
+                    filter.setShouldWriteHeadersEagerly(true);return filter;
+                }
+            }))
             .csrf(csrf -> csrf.csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
             .securityContext(ctx -> ctx.securityContextRepository(repository))
             .exceptionHandling(errors -> errors.authenticationEntryPoint((req,res,e) -> { res.setStatus(401); res.setContentType("application/json;charset=UTF-8"); res.getWriter().write("{\"message\":\"请先登录\"}"); })

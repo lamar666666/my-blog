@@ -10,6 +10,7 @@ const router = createRouter({ history: createWebHistory(), scrollBehavior(to) { 
   { path: '/notes', component: () => import('./views/NotesView.vue') },
   { path: '/about', component: () => import('./views/AboutView.vue') },
   { path: '/admin', component: () => import('./views/AdminView.vue') },
+  { path: '/admin/assistant', component: () => import('./views/AssistantTraceView.vue') },
   { path: '/:pathMatch(.*)*', component: () => import('./views/NotFoundView.vue') }
 ] })
 const CHUNK_KEY = 'chunk-reload'

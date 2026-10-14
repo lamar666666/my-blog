@@ -21,6 +21,38 @@ class AssistantServiceTest {
         Article a = new Article(); a.slug = slug; a.title = "Title " + slug;
         a.content = "Body " + slug; a.excerpt = "Summary " + slug; a.published = true; return a;
     }
+    @Test void shortFollowupRetrievalIncludesEarlierQuestionAndCurrentArticle() {
+        Article current=article("threads");current.title="Java 线程池";
+        when(mapper.selectList(any())).thenReturn(List.of(current));
+        when(retrieval.rank(anyString(),anyList())).thenReturn(List.of());
+        service.prepareValidated(List.of(new AiController.Message("user","线程池最大线程数是什么"),
+            new AiController.Message("assistant","解释最大线程数"),new AiController.Message("user","核心线程呢")),"threads",null);
+        var query=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(retrieval).rank(query.capture(),anyList());
+        assertTrue(query.getValue().contains("线程池最大线程数"));
+        assertTrue(query.getValue().contains("核心线程呢"));
+        assertTrue(query.getValue().contains("Java 线程池"));
+    }
+    @Test void generalFollowupUsesStandaloneQueryOnceWithoutAnotherModelRequest() {
+        Article current=article("storage");
+        when(mapper.selectList(any())).thenReturn(List.of(current));
+        when(retrieval.rank(anyString(),anyList())).thenReturn(List.of());
+        var messages=List.of(new AiController.Message("user","比较PG和ES"),
+            new AiController.Message("assistant","两种架构各有取舍"),new AiController.Message("user","前者适合多大的规模"));
+        service.reserveAnswerContinuation(messages,"visitor","PostgreSQL pgvector 检索规模与资源需求");
+        service.prepare(messages,"visitor",null);
+        verify(retrieval).rank(eq("PostgreSQL pgvector 检索规模与资源需求"),anyList());
+        service.prepareValidated(messages,null,null,"visitor");
+        verify(retrieval).rank(eq("比较PG和ES 前者适合多大的规模"),anyList());
+    }
+    @Test void keywordOnlyMatchStillSuppliesArticleContentToAnswerModel() {
+        Article a=article("keyword");a.content="核心线程在没有任务时也可以保留";
+        when(mapper.selectList(any())).thenReturn(List.of(a));
+        when(retrieval.rank(anyString(),anyList())).thenReturn(List.of(new RetrievalService.Match(a,60,"")));
+        var prepared=service.prepareValidated(List.of(new AiController.Message("user","核心线程")),null);
+        assertTrue(prepared.payload().get(0).get("content").toString().contains(a.content));
+        assertEquals(a.content,prepared.related().get(0).excerpt());
+    }
     @Test void notesPageIncludesRealPublishedBodiesAndPublicSiteExcerpts() {
         Article note=article("note");note.category="生活随记";note.content="周末修好了桌面猫";
         Article draft=article("draft");draft.published=false;draft.content="private secret";

@@ -1,0 +1,530 @@
+[
+  {
+    "id": "q01",
+    "kind": "single",
+    "query": "博客 AI 助手如何把检索资料交给流式回答？",
+    "history": [],
+    "retrievalQuery": "博客 AI 助手如何把检索资料交给流式回答？",
+    "expectedSlugs": [
+      "building-ai-assistant"
+    ],
+    "expectedTitles": [
+      "博客 AI 助手：知识检索、流式回答与页面操作"
+    ]
+  },
+  {
+    "id": "q02",
+    "kind": "single",
+    "query": "AI 助手能操作岛图选文和项目入口吗？",
+    "history": [],
+    "retrievalQuery": "AI 助手能操作岛图选文和项目入口吗？",
+    "expectedSlugs": [
+      "building-ai-assistant"
+    ],
+    "expectedTitles": [
+      "博客 AI 助手：知识检索、流式回答与页面操作"
+    ]
+  },
+  {
+    "id": "q03",
+    "kind": "single",
+    "query": "Docker Compose 更新后端时怎样备份和回滚？",
+    "history": [],
+    "retrievalQuery": "Docker Compose 更新后端时怎样备份和回滚？",
+    "expectedSlugs": [
+      "reading-docker-compose-production"
+    ],
+    "expectedTitles": [
+      "Docker Compose 部署：构建、更新与备份"
+    ]
+  },
+  {
+    "id": "q04",
+    "kind": "single",
+    "query": "Nginx 代理 SSE 流式接口需要什么配置？",
+    "history": [],
+    "retrievalQuery": "Nginx 代理 SSE 流式接口需要什么配置？",
+    "expectedSlugs": [
+      "reading-docker-compose-production"
+    ],
+    "expectedTitles": [
+      "Docker Compose 部署：构建、更新与备份"
+    ]
+  },
+  {
+    "id": "q05",
+    "kind": "single",
+    "query": "MySQL EXPLAIN 的 type 和 key 字段怎么看？",
+    "history": [],
+    "retrievalQuery": "MySQL EXPLAIN 的 type 和 key 字段怎么看？",
+    "expectedSlugs": [
+      "reading-mysql-explain"
+    ],
+    "expectedTitles": [
+      "MySQL EXPLAIN：执行计划、联合索引与深分页"
+    ]
+  },
+  {
+    "id": "q06",
+    "kind": "single",
+    "query": "MySQL 深分页为什么慢，游标分页怎么改？",
+    "history": [],
+    "retrievalQuery": "MySQL 深分页为什么慢，游标分页怎么改？",
+    "expectedSlugs": [
+      "reading-mysql-explain"
+    ],
+    "expectedTitles": [
+      "MySQL EXPLAIN：执行计划、联合索引与深分页"
+    ]
+  },
+  {
+    "id": "q07",
+    "kind": "single",
+    "query": "Redis volatile-lru 与 allkeys-lru 淘汰策略有什么区别？",
+    "history": [],
+    "retrievalQuery": "Redis volatile-lru 与 allkeys-lru 淘汰策略有什么区别？",
+    "expectedSlugs": [
+      "reading-redis-eviction"
+    ],
+    "expectedTitles": [
+      "Redis 内存淘汰：TTL、策略与容量限制"
+    ]
+  },
+  {
+    "id": "q08",
+    "kind": "single",
+    "query": "Redis 达到 maxmemory 后 TTL 能解决内存压力吗？",
+    "history": [],
+    "retrievalQuery": "Redis 达到 maxmemory 后 TTL 能解决内存压力吗？",
+    "expectedSlugs": [
+      "reading-redis-eviction"
+    ],
+    "expectedTitles": [
+      "Redis 内存淘汰：TTL、策略与容量限制"
+    ]
+  },
+  {
+    "id": "q09",
+    "kind": "single",
+    "query": "MyBatis-Plus 的 AND OR 分组怎样避免把草稿查出来？",
+    "history": [],
+    "retrievalQuery": "MyBatis-Plus 的 AND OR 分组怎样避免把草稿查出来？",
+    "expectedSlugs": [
+      "reading-mybatis-plus-wrapper"
+    ],
+    "expectedTitles": [
+      "MyBatis-Plus 条件查询：分组、分页与注入风险"
+    ]
+  },
+  {
+    "id": "q10",
+    "kind": "single",
+    "query": "MyBatis-Plus 条件值与 SQL 结构的注入风险有什么区别？",
+    "history": [],
+    "retrievalQuery": "MyBatis-Plus 条件值与 SQL 结构的注入风险有什么区别？",
+    "expectedSlugs": [
+      "reading-mybatis-plus-wrapper"
+    ],
+    "expectedTitles": [
+      "MyBatis-Plus 条件查询：分组、分页与注入风险"
+    ]
+  },
+  {
+    "id": "q11",
+    "kind": "single",
+    "query": "Spring Security CSRF 校验为什么返回 403？",
+    "history": [],
+    "retrievalQuery": "Spring Security CSRF 校验为什么返回 403？",
+    "expectedSlugs": [
+      "reading-spring-csrf"
+    ],
+    "expectedTitles": [
+      "Spring Security CSRF：请求流程与 403 排查"
+    ]
+  },
+  {
+    "id": "q12",
+    "kind": "single",
+    "query": "CSRF Cookie 与请求令牌在客户端怎么配合？",
+    "history": [],
+    "retrievalQuery": "CSRF Cookie 与请求令牌在客户端怎么配合？",
+    "expectedSlugs": [
+      "reading-spring-csrf"
+    ],
+    "expectedTitles": [
+      "Spring Security CSRF：请求流程与 403 排查"
+    ]
+  },
+  {
+    "id": "q13",
+    "kind": "single",
+    "query": "Spring Boot 文章接口怎样隔离公开文章和草稿？",
+    "history": [],
+    "retrievalQuery": "Spring Boot 文章接口怎样隔离公开文章和草稿？",
+    "expectedSlugs": [
+      "reading-spring-rest"
+    ],
+    "expectedTitles": [
+      "Spring Boot 文章接口：权限、校验与状态码"
+    ]
+  },
+  {
+    "id": "q14",
+    "kind": "single",
+    "query": "创建文章 slug 冲突应该返回什么状态码？",
+    "history": [],
+    "retrievalQuery": "创建文章 slug 冲突应该返回什么状态码？",
+    "expectedSlugs": [
+      "reading-spring-rest"
+    ],
+    "expectedTitles": [
+      "Spring Boot 文章接口：权限、校验与状态码"
+    ]
+  },
+  {
+    "id": "q15",
+    "kind": "single",
+    "query": "Vue 响应式对象解构为什么失去响应性？",
+    "history": [],
+    "retrievalQuery": "Vue 响应式对象解构为什么失去响应性？",
+    "expectedSlugs": [
+      "reading-vue-reactivity"
+    ],
+    "expectedTitles": [
+      "Vue 响应式：解构、computed 与 watch"
+    ]
+  },
+  {
+    "id": "q16",
+    "kind": "single",
+    "query": "Vue computed 和 watch 分别适合什么场景？",
+    "history": [],
+    "retrievalQuery": "Vue computed 和 watch 分别适合什么场景？",
+    "expectedSlugs": [
+      "reading-vue-reactivity"
+    ],
+    "expectedTitles": [
+      "Vue 响应式：解构、computed 与 watch"
+    ]
+  },
+  {
+    "id": "q17",
+    "kind": "single",
+    "query": "Vue 首屏慢怎样拆分路由依赖和封面图片？",
+    "history": [],
+    "retrievalQuery": "Vue 首屏慢怎样拆分路由依赖和封面图片？",
+    "expectedSlugs": [
+      "reading-vue-performance"
+    ],
+    "expectedTitles": [
+      "Vue 性能优化：懒加载、图片与请求竞争"
+    ]
+  },
+  {
+    "id": "q18",
+    "kind": "single",
+    "query": "Vue 搜索请求竞争怎样避免旧响应覆盖新结果？",
+    "history": [],
+    "retrievalQuery": "Vue 搜索请求竞争怎样避免旧响应覆盖新结果？",
+    "expectedSlugs": [
+      "reading-vue-performance"
+    ],
+    "expectedTitles": [
+      "Vue 性能优化：懒加载、图片与请求竞争"
+    ]
+  },
+  {
+    "id": "q19",
+    "kind": "single",
+    "query": "博客 Vue Spring Boot Docker 架构中图片存储怎么做？",
+    "history": [],
+    "retrievalQuery": "博客 Vue Spring Boot Docker 架构中图片存储怎么做？",
+    "expectedSlugs": [
+      "building-my-island"
+    ],
+    "expectedTitles": [
+      "博客架构：Vue、Spring Boot 与 Docker"
+    ]
+  },
+  {
+    "id": "q20",
+    "kind": "single",
+    "query": "博客架构中的关键词和向量检索分别用什么？",
+    "history": [],
+    "retrievalQuery": "博客架构中的关键词和向量检索分别用什么？",
+    "expectedSlugs": [
+      "building-my-island"
+    ],
+    "expectedTitles": [
+      "博客架构：Vue、Spring Boot 与 Docker"
+    ]
+  },
+  {
+    "id": "q21",
+    "kind": "single",
+    "query": "Vue 组件的 Props 事件与状态归属怎么设计？",
+    "history": [],
+    "retrievalQuery": "Vue 组件的 Props 事件与状态归属怎么设计？",
+    "expectedSlugs": [
+      "vue-small-details"
+    ],
+    "expectedTitles": [
+      "Vue 组件设计：Props、事件与状态归属"
+    ]
+  },
+  {
+    "id": "q22",
+    "kind": "single",
+    "query": "Vue 组件卸载时如何清理请求和定时器？",
+    "history": [],
+    "retrievalQuery": "Vue 组件卸载时如何清理请求和定时器？",
+    "expectedSlugs": [
+      "vue-small-details"
+    ],
+    "expectedTitles": [
+      "Vue 组件设计：Props、事件与状态归属"
+    ]
+  },
+  {
+    "id": "q23",
+    "kind": "single",
+    "query": "Redis 缓存删除后并发回填旧数据怎么处理？",
+    "history": [],
+    "retrievalQuery": "Redis 缓存删除后并发回填旧数据怎么处理？",
+    "expectedSlugs": [
+      "redis-cache-design"
+    ],
+    "expectedTitles": [
+      "Redis 缓存一致性：失效、版本与回退"
+    ]
+  },
+  {
+    "id": "q24",
+    "kind": "single",
+    "query": "缓存文章撤回发布后怎么避免草稿泄露？",
+    "history": [],
+    "retrievalQuery": "缓存文章撤回发布后怎么避免草稿泄露？",
+    "expectedSlugs": [
+      "redis-cache-design"
+    ],
+    "expectedTitles": [
+      "Redis 缓存一致性：失效、版本与回退"
+    ]
+  },
+  {
+    "id": "q25",
+    "kind": "single",
+    "query": "RAG 找对文章却没找对片段是什么原因？",
+    "history": [],
+    "retrievalQuery": "RAG 找对文章却没找对片段是什么原因？",
+    "expectedSlugs": [
+      "reading-rag-retrieval"
+    ],
+    "expectedTitles": [
+      "RAG 检索实践：分块、相似度与回答依据"
+    ]
+  },
+  {
+    "id": "q26",
+    "kind": "single",
+    "query": "RAG 分块重叠、相似度阈值与回答依据怎么评测？",
+    "history": [],
+    "retrievalQuery": "RAG 分块重叠、相似度阈值与回答依据怎么评测？",
+    "expectedSlugs": [
+      "reading-rag-retrieval"
+    ],
+    "expectedTitles": [
+      "RAG 检索实践：分块、相似度与回答依据"
+    ]
+  },
+  {
+    "id": "q27",
+    "kind": "single",
+    "query": "AI 页面操作 JSON 计划为什么要先完整校验？",
+    "history": [],
+    "retrievalQuery": "AI 页面操作 JSON 计划为什么要先完整校验？",
+    "expectedSlugs": [
+      "building-ai-action-protocol"
+    ],
+    "expectedTitles": [
+      "AI 页面操作：结构化指令、校验与手动接管"
+    ]
+  },
+  {
+    "id": "q28",
+    "kind": "single",
+    "query": "AI 页面操作暂停后如何阻止迟到结果继续执行？",
+    "history": [],
+    "retrievalQuery": "AI 页面操作暂停后如何阻止迟到结果继续执行？",
+    "expectedSlugs": [
+      "building-ai-action-protocol"
+    ],
+    "expectedTitles": [
+      "AI 页面操作：结构化指令、校验与手动接管"
+    ]
+  },
+  {
+    "id": "q29",
+    "kind": "single",
+    "query": "SSE 网络分块把 UTF-8 中文拆开时怎样解析？",
+    "history": [],
+    "retrievalQuery": "SSE 网络分块把 UTF-8 中文拆开时怎样解析？",
+    "expectedSlugs": [
+      "reading-ai-stream-cancellation"
+    ],
+    "expectedTitles": [
+      "AI 流式回答：SSE、断线与取消请求"
+    ]
+  },
+  {
+    "id": "q30",
+    "kind": "single",
+    "query": "停止 AI 流式回答怎样取消后端上游请求？",
+    "history": [],
+    "retrievalQuery": "停止 AI 流式回答怎样取消后端上游请求？",
+    "expectedSlugs": [
+      "reading-ai-stream-cancellation"
+    ],
+    "expectedTitles": [
+      "AI 流式回答：SSE、断线与取消请求"
+    ]
+  },
+  {
+    "id": "q31",
+    "kind": "contextualized",
+    "query": "那游标条件和排序怎么写？",
+    "history": [
+      "MySQL 深分页有什么问题？"
+    ],
+    "retrievalQuery": "MySQL 深分页 游标分页 条件 排序",
+    "expectedSlugs": [
+      "reading-mysql-explain"
+    ],
+    "expectedTitles": [
+      "MySQL EXPLAIN：执行计划、联合索引与深分页"
+    ]
+  },
+  {
+    "id": "q32",
+    "kind": "contextualized",
+    "query": "那为什么还是 403？",
+    "history": [
+      "CSRF 的 Cookie 和令牌是什么？"
+    ],
+    "retrievalQuery": "Spring Security CSRF Cookie 令牌 403 排查",
+    "expectedSlugs": [
+      "reading-spring-csrf"
+    ],
+    "expectedTitles": [
+      "Spring Security CSRF：请求流程与 403 排查"
+    ]
+  },
+  {
+    "id": "q33",
+    "kind": "contextualized",
+    "query": "那延迟保存草稿应该用哪个？",
+    "history": [
+      "Vue computed 和 watch 怎么选？"
+    ],
+    "retrievalQuery": "Vue watch 延迟 草稿 保存",
+    "expectedSlugs": [
+      "reading-vue-reactivity"
+    ],
+    "expectedTitles": [
+      "Vue 响应式：解构、computed 与 watch"
+    ]
+  },
+  {
+    "id": "q34",
+    "kind": "contextualized",
+    "query": "点停止后上游连接呢？",
+    "history": [
+      "SSE 流式回答用 fetch 读取吗？"
+    ],
+    "retrievalQuery": "SSE fetch 停止 上游 取消 请求",
+    "expectedSlugs": [
+      "reading-ai-stream-cancellation"
+    ],
+    "expectedTitles": [
+      "AI 流式回答：SSE、断线与取消请求"
+    ]
+  },
+  {
+    "id": "q35",
+    "kind": "contextualized",
+    "query": "那没有设置 TTL 的键呢？",
+    "history": [
+      "Redis 有哪些淘汰策略？"
+    ],
+    "retrievalQuery": "Redis 淘汰策略 volatile allkeys TTL",
+    "expectedSlugs": [
+      "reading-redis-eviction"
+    ],
+    "expectedTitles": [
+      "Redis 内存淘汰：TTL、策略与容量限制"
+    ]
+  },
+  {
+    "id": "q36",
+    "kind": "contextualized",
+    "query": "暂停后返回的旧结果怎么办？",
+    "history": [
+      "AI 页面操作需要校验完整计划吗？"
+    ],
+    "retrievalQuery": "AI 页面操作 暂停 迟到结果 校验",
+    "expectedSlugs": [
+      "building-ai-action-protocol"
+    ],
+    "expectedTitles": [
+      "AI 页面操作：结构化指令、校验与手动接管"
+    ]
+  },
+  {
+    "id": "q37",
+    "kind": "contextualized",
+    "query": "文章撤回时它会不会继续命中？",
+    "history": [
+      "Redis 缓存一致性怎么保证？"
+    ],
+    "retrievalQuery": "Redis 缓存 文章 撤回 发布 状态",
+    "expectedSlugs": [
+      "redis-cache-design"
+    ],
+    "expectedTitles": [
+      "Redis 缓存一致性：失效、版本与回退"
+    ]
+  },
+  {
+    "id": "q38",
+    "kind": "contextualized",
+    "query": "更新失败怎样退回去？",
+    "history": [
+      "Docker Compose 怎么部署博客？"
+    ],
+    "retrievalQuery": "Docker Compose 更新 失败 备份 回滚",
+    "expectedSlugs": [
+      "reading-docker-compose-production"
+    ],
+    "expectedTitles": [
+      "Docker Compose 部署：构建、更新与备份"
+    ]
+  },
+  {
+    "id": "q39",
+    "kind": "unsupported",
+    "query": "Kafka KRaft 集群 controller quorum 如何迁移？",
+    "history": [],
+    "retrievalQuery": "Kafka KRaft 集群 controller quorum 如何迁移？",
+    "expectedSlugs": [],
+    "expectedTitles": []
+  },
+  {
+    "id": "q40",
+    "kind": "unsupported",
+    "query": "Rust async trait 的 Send Future 生命周期怎么约束？",
+    "history": [],
+    "retrievalQuery": "Rust async trait 的 Send Future 生命周期怎么约束？",
+    "expectedSlugs": [],
+    "expectedTitles": []
+  }
+]

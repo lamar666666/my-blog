@@ -1,19 +1,33 @@
 package dev.island.archipelago;
 
+import dev.island.graph.Command;
+import dev.island.graph.CompiledGraph;
+import dev.island.graph.NodeContext;
+import dev.island.graph.StateGraph;
+import dev.island.graph.StateSchema;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 /**
- * Sequential-turn orchestrator: agents are agents.get(0) moderator + the rest as panel.
- * Each round the panel speaks in order; the moderator reviews and marks 【继续】/【收敛】.
- * Everything observable flows out as SessionEvents — the engine holds no transport concerns.
+ * Sequential-turn orchestrator expressed on the shared graph core
+ * ({@link dev.island.graph}): OPEN (moderator opening) → ROUND (round
+ * bookkeeping) → SPEAK (panel members in order, self-looping) → REVIEW
+ * (moderator judges 【继续】/【收敛】) → VERDICT → END. Everything observable
+ * flows out as SessionEvents — the engine holds no transport concerns.
  */
 public final class Roundtable {
     public record Utterance(String agentId, String text, int round) {}
 
     private static final int MAX_TRANSCRIPT_UTTERANCES = 8;
     private static final int MAX_TRANSCRIPT_CHARS = 3200;
+
+    private static final StateSchema SCHEMA = new StateSchema(Map.of(
+        "topic", StateSchema.replace(),
+        "round", StateSchema.replace(),
+        "idx", StateSchema.replace(),
+        "concluded", StateSchema.replace()));
 
     private final Agent moderator;
     private final List<Agent> panel;
@@ -22,6 +36,7 @@ public final class Roundtable {
     private final Consumer<SessionEvent> sink;
     private final Blackboard board = new Blackboard();
     private final List<Utterance> transcript = new ArrayList<>();
+    private final CompiledGraph flow;
     private String verdict = "";
 
     public Roundtable(List<Agent> agents, ChatModel model, int maxRounds, Consumer<SessionEvent> sink) {
@@ -31,6 +46,20 @@ public final class Roundtable {
         this.model = model;
         this.maxRounds = Math.max(1, maxRounds);
         this.sink = sink;
+        this.flow = new StateGraph(SCHEMA)
+            .node("OPEN", this::open)
+            .node("ROUND", this::roundStart)
+            .node("SPEAK", this::speakTurn)
+            .node("REVIEW", this::review)
+            .node("VERDICT", this::verdict)
+            .entry("OPEN")
+            .edge("OPEN", "ROUND")
+            .edge("ROUND", "SPEAK")
+            .conditionalEdge("SPEAK", s -> (int) s.get("idx") < panel.size() ? "SPEAK" : "REVIEW", "SPEAK", "REVIEW")
+            .conditionalEdge("REVIEW", s -> Boolean.TRUE.equals(s.get("concluded")) ? "VERDICT" : "ROUND", "VERDICT", "ROUND")
+            .edge("VERDICT", StateGraph.END)
+            .maxSteps(200)
+            .compile();
     }
 
     public Blackboard board() { return board; }
@@ -39,19 +68,40 @@ public final class Roundtable {
 
     public void discuss(String topic) {
         try {
-            speak(moderator, openingUser(topic), 0, false);
-            boolean conclude = false;
-            for (int round = 1; round <= maxRounds && !conclude; round++) {
-                sink.accept(new SessionEvent.Round(round));
-                for (Agent agent : panel) speak(agent, turnUser(topic, round), round, false);
-                MarkerParser.Turn review = speak(moderator, reviewUser(topic, round), round, true);
-                conclude = review.decision() == MarkerParser.Decision.CONCLUDE;
-            }
-            sink.accept(new SessionEvent.Verdict(verdict));
-            sink.accept(new SessionEvent.Done());
+            flow.run(Map.of("topic", topic, "round", 0, "idx", 0)).proceed();
         } catch (RuntimeException e) {
             sink.accept(new SessionEvent.Failed(e.getMessage() == null ? "圆桌讨论失败" : e.getMessage()));
         }
+    }
+
+    private Object open(Map<String, Object> s, NodeContext ctx) {
+        speak(moderator, openingUser((String) s.get("topic")), 0, false);
+        return null;
+    }
+
+    private Object roundStart(Map<String, Object> s, NodeContext ctx) {
+        int round = (int) s.get("round") + 1;
+        if (round > maxRounds) return Command.go("VERDICT");
+        sink.accept(new SessionEvent.Round(round));
+        return Map.of("round", round, "idx", 0);
+    }
+
+    private Object speakTurn(Map<String, Object> s, NodeContext ctx) {
+        int idx = (int) s.get("idx"), round = (int) s.get("round");
+        speak(panel.get(idx), turnUser((String) s.get("topic"), round), round, false);
+        return Map.of("idx", idx + 1);
+    }
+
+    private Object review(Map<String, Object> s, NodeContext ctx) {
+        int round = (int) s.get("round");
+        MarkerParser.Turn turn = speak(moderator, reviewUser((String) s.get("topic"), round), round, true);
+        return Map.of("concluded", turn.decision() == MarkerParser.Decision.CONCLUDE);
+    }
+
+    private Object verdict(Map<String, Object> s, NodeContext ctx) {
+        sink.accept(new SessionEvent.Verdict(verdict));
+        sink.accept(new SessionEvent.Done());
+        return null;
     }
 
     private MarkerParser.Turn speak(Agent agent, String user, int round, boolean review) {
