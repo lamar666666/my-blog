@@ -3,6 +3,7 @@ package dev.island.embedding;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import dev.island.article.Article;
 import dev.island.article.ArticleMapper;
+import dev.island.article.TextMatch;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -26,8 +27,13 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class RetrievalService {
     private static final Logger log = LoggerFactory.getLogger(RetrievalService.class);
-    private static final int CHUNK_SIZE = 350;
-    private static final int MIN_SCORE_PERCENT = 25;
+    private static final int CHUNK_SIZE = 400;
+    private static final int MIN_VECTOR_PERCENT = 45;
+    private static final int MIN_KEYWORD_SCORE = 30;
+    private static final int SNIPPET_CHARS = 900;
+
+    /** 一条检索命中：所属文章、综合得分(0-100)、命中的正文片段。 */
+    public record Match(Article article, int score, String snippet) {}
 
     private final ArticleEmbeddingMapper embeddings;
     private final ArticleMapper articles;
@@ -60,10 +66,10 @@ public class RetrievalService {
             if (a == null) return;
             embeddings.delete(new QueryWrapper<ArticleEmbedding>().eq("article_id", articleId));
             if (!Boolean.TRUE.equals(a.published)) return;
-            List<String> chunks = chunks((a.title + "。" + a.tags + "。" + a.excerpt + "\n" + a.content));
+            List<String> chunks = chunks(a);
             List<double[]> vectors = new ArrayList<>();
             for (String chunk : chunks) {
-                List<double[]> one = embed(List.of(chunk));
+                List<double[]> one = embed(List.of("【" + a.title + "】" + chunk));
                 if (one.size() != 1) return;
                 vectors.add(one.get(0));
             }
@@ -94,25 +100,39 @@ public class RetrievalService {
         } catch (Exception e) { log.warn("embedding backfill failed: {}", e.toString()); }
     }
 
-    /** 向量相似度检索：返回按相似度降序的文章（score 为 0-100 的余弦相似度）。失败或为空返回空列表。 */
-    public List<Map.Entry<Article, Integer>> rank(String queryText, List<Article> candidates) {
+    /** 混合检索：向量相似度(0.7) + 关键词得分(0.3)，返回命中片段。失败返回空列表，由调用方降级纯关键词。 */
+    public List<Match> rank(String queryText, List<Article> candidates) {
         if (!enabled() || candidates.isEmpty()) return List.of();
         try {
             List<double[]> query = embed(List.of(queryText));
             if (query.isEmpty()) return List.of();
             double[] qv = query.get(0);
-            Map<Long, Double> best = new HashMap<>();
-            for (ArticleEmbedding row : embeddings.selectList(null)) {
-                double score = cosine(qv, json.readValue(row.vector, double[].class));
-                best.merge(row.articleId, score, Math::max);
-            }
-            List<Map.Entry<Article, Integer>> ranked = new ArrayList<>();
+            Map<Long, List<ArticleEmbedding>> byArticle = new HashMap<>();
+            for (ArticleEmbedding row : embeddings.selectList(null))
+                byArticle.computeIfAbsent(row.articleId, k -> new ArrayList<>()).add(row);
+            var tokens = TextMatch.tokens(queryText);
+            List<Match> ranked = new ArrayList<>();
             for (Article a : candidates) {
-                Double score = best.get(a.id);
-                if (score != null && score * 100 >= MIN_SCORE_PERCENT)
-                    ranked.add(Map.entry(a, (int) Math.round(score * 100)));
+                List<ArticleEmbedding> rows = byArticle.get(a.id);
+                if (rows == null) continue;
+                rows.sort(Comparator.comparingInt(r -> r.chunkIndex));
+                int best = -1; double bestScore = 0;
+                for (int i = 0; i < rows.size(); i++) {
+                    double s = cosine(qv, json.readValue(rows.get(i).vector, double[].class));
+                    if (s > bestScore) { bestScore = s; best = i; }
+                }
+                int v = (int) Math.round(bestScore * 100);
+                int kw = Math.min(100, TextMatch.score(a, tokens) * 15);
+                if (v < MIN_VECTOR_PERCENT && kw < MIN_KEYWORD_SCORE) continue;
+                StringBuilder snippet = new StringBuilder();
+                for (int i = Math.max(0, best - 1); i <= Math.min(rows.size() - 1, best + 1); i++) {
+                    if (snippet.length() + rows.get(i).chunkText.length() > SNIPPET_CHARS) break;
+                    if (snippet.length() > 0) snippet.append("\n");
+                    snippet.append(rows.get(i).chunkText);
+                }
+                ranked.add(new Match(a, (int) Math.round(0.7 * v + 0.3 * kw), snippet.toString()));
             }
-            ranked.sort(Comparator.<Map.Entry<Article, Integer>>comparingInt(Map.Entry::getValue).reversed());
+            ranked.sort(Comparator.comparingInt(Match::score).reversed());
             return ranked;
         } catch (Exception e) {
             disabledUntil = System.currentTimeMillis() + 120_000;
@@ -125,12 +145,33 @@ public class RetrievalService {
         catch (Exception ignored) {}
     }
 
-    static List<String> chunks(String text) {
-        String clean = text == null ? "" : text.replaceAll("```[\\s\\S]*?```", " ").replaceAll("[#>*`\\[\\]()!|-]", " ").replaceAll("\\s+", " ").trim();
+    static List<String> chunks(Article a) {
+        String content = a.content == null ? "" : a.content;
+        // 代码块保留语义但截断到 300 字，避免整块淹没正文权重
+        content = content.replaceAll("```(\\w*\\n?)([\\s\\S]*?)```",
+            java.util.regex.Matcher.quoteReplacement("\n代码:\n") +
+            "$2").replaceAll("[ \\t]+", " ");
+        List<String> paragraphs = new ArrayList<>();
+        for (String p : content.split("\n\\s*\n")) {
+            String clean = p.replaceAll("[#>*`\\[\\]()!|]", " ").replaceAll("\\s+", " ").trim();
+            if (clean.length() > 500) clean = clean.substring(0, 500);
+            if (!clean.isBlank()) paragraphs.add(clean);
+        }
+        String head = (a.title + "。" + (a.tags == null ? "" : a.tags) + "。" + (a.excerpt == null ? "" : a.excerpt))
+                .replaceAll("\\s+", " ").trim();
+        if (!head.isBlank()) paragraphs.add(0, head);
         List<String> parts = new ArrayList<>();
-        for (int at = 0; at < clean.length(); at += CHUNK_SIZE)
-            parts.add(clean.substring(at, Math.min(clean.length(), at + CHUNK_SIZE)));
-        if (parts.isEmpty()) parts.add(clean.isBlank() ? "空" : clean);
+        StringBuilder current = new StringBuilder();
+        for (String p : paragraphs) {
+            if (current.length() > 0 && current.length() + p.length() + 1 > CHUNK_SIZE) {
+                parts.add(current.toString()); current.setLength(0);
+            }
+            if (current.length() > 0) current.append("\n");
+            current.append(p);
+            while (current.length() > CHUNK_SIZE) { parts.add(current.substring(0, CHUNK_SIZE)); current.delete(0, CHUNK_SIZE); }
+        }
+        if (current.length() > 0) parts.add(current.toString());
+        if (parts.isEmpty()) parts.add(head.isBlank() ? "空" : head);
         return parts;
     }
 

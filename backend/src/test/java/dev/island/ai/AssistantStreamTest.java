@@ -51,7 +51,7 @@ class AssistantStreamTest {
         when(mapper.selectList(any())).thenReturn(List.of(article));
         CountDownLatch started = new CountDownLatch(1), release = new CountDownLatch(1);
         when(retrieval.rank(anyString(), anyList())).thenAnswer(invocation -> {
-            started.countDown(); assertTrue(release.await(5, TimeUnit.SECONDS)); return List.of(Map.entry(article, 90));
+            started.countDown(); assertTrue(release.await(5, TimeUnit.SECONDS)); return List.of(new RetrievalService.Match(article, 90, "snippet"));
         });
         AiService service = new AiService(mapper, retrieval, new ObjectMapper(), "key", "http://localhost", "test", 600) {
             @Override public void streamChat(Prepared prepared, java.util.function.Consumer<String> delta, StreamCancellation cancellation) { delta.accept("Answer"); }

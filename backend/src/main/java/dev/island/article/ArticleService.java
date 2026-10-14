@@ -93,13 +93,14 @@ public class ArticleService {
         if (source == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "文章不存在或尚未发布");
         List<Article> published = mapper.selectList(new QueryWrapper<Article>().eq("published", true).orderByDesc("published_at"));
         String query = source.title + " " + source.tags + " " + source.category + " " + source.excerpt;
-        List<Map.Entry<Article, Integer>> ranked = retrieval.rank(query, published);
-        if (ranked.isEmpty()) ranked = TextMatch.ranked(published, query);
+        List<dev.island.embedding.RetrievalService.Match> ranked = retrieval.rank(query, published);
+        if (ranked.isEmpty()) ranked = TextMatch.ranked(published, query).stream()
+            .map(e -> new dev.island.embedding.RetrievalService.Match(e.getKey(), e.getValue(), "")).toList();
         return ranked.stream()
-            .filter(e -> e.getValue() > 0 && !e.getKey().id.equals(source.id))
+            .filter(m -> m.score() > 0 && !m.article().id.equals(source.id))
             .limit(3)
-            .map(e -> {
-                Article a = e.getKey();
+            .map(m -> {
+                Article a = m.article();
                 a.readingMinutes = readingMinutes(a);
                 a.content = "";
                 return a;
