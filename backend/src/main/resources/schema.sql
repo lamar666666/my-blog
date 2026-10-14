@@ -50,16 +50,10 @@ CREATE TABLE IF NOT EXISTS article_embedding (
 
 -- BM25 全文检索索引（ParadeDB pg_search）：jieba 分词器处理中文。
 -- 若目标环境的 pg_search 版本无 jieba，请把 tokenizer type 改为该版本支持的类型。
-DO $$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'article_bm25_idx') THEN
-    EXECUTE 'CREATE INDEX article_bm25_idx ON article
-             USING paradedb (id, (title::pdb.jieba), (excerpt::pdb.jieba),
-                             (tags::pdb.jieba), (content::pdb.jieba))
-             WITH (key_field = ''id'')';
-  END IF;
-EXCEPTION WHEN OTHERS THEN
-  RAISE WARNING 'article_bm25_idx skipped: %', SQLERRM;
-END $$;
+-- ParadeDB 全文索引：pg_search 由上方 CREATE EXTENSION 保证；USING paradedb + jieba 中文分词。
+CREATE INDEX IF NOT EXISTS article_bm25_idx ON article
+  USING paradedb (id, (title::pdb.jieba), (excerpt::pdb.jieba),
+                  (tags::pdb.jieba), (content::pdb.jieba))
+  WITH (key_field = 'id');
 CREATE INDEX IF NOT EXISTS article_embedding_hnsw ON article_embedding
   USING hnsw (vector vector_cosine_ops);
