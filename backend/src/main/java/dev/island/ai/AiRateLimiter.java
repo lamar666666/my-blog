@@ -13,7 +13,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 /** Atomic admission: denied attempts consume neither the rolling allowance nor daily budget. */
-final class AiRateLimiter {
+public final class AiRateLimiter {
     private final int ipLimit;
     private final long windowMillis;
     private final int dailyLimit;
@@ -23,7 +23,7 @@ final class AiRateLimiter {
     private LocalDate day;
     private int dailyCount;
 
-    AiRateLimiter(int ipLimit, Duration window, int dailyLimit, ZoneId dailyZone, Clock clock) {
+    public AiRateLimiter(int ipLimit, Duration window, int dailyLimit, ZoneId dailyZone, Clock clock) {
         if (ipLimit < 1 || window.toMillis() < 1 || dailyLimit < 1) {
             throw new IllegalArgumentException("AI quotas must be positive");
         }
@@ -34,7 +34,7 @@ final class AiRateLimiter {
         this.clock = clock;
     }
 
-    synchronized void admit(String address) {
+    public synchronized void admit(String address) {
         Instant instant = clock.instant();
         long now = instant.toEpochMilli();
         LocalDate today = instant.atZone(dailyZone).toLocalDate();

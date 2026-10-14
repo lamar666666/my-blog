@@ -5,6 +5,7 @@ const router = createRouter({ history: createWebHistory(), scrollBehavior(to) { 
   { path: '/articles', component: () => import('./views/ArticlesView.vue') },
   { path: '/articles/:slug', component: () => import('./views/ArticleView.vue') },
   { path: '/atlas', component: () => import('./views/AtlasView.vue') },
+  { path: '/roundtable', component: () => import('./views/RoundtableView.vue') },
   { path: '/projects', component: () => import('./views/ProjectsView.vue') },
   { path: '/notes', component: () => import('./views/NotesView.vue') },
   { path: '/about', component: () => import('./views/AboutView.vue') },

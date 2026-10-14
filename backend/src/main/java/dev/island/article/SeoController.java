@@ -23,7 +23,7 @@ public class SeoController {
     @GetMapping(value = "/sitemap.xml", produces = MediaType.TEXT_XML_VALUE)
     public String sitemap() {
         StringBuilder xml = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n");
-        for (String path : List.of("/", "/articles", "/atlas", "/projects", "/notes", "/about"))
+        for (String path : List.of("/", "/articles", "/atlas", "/roundtable", "/projects", "/notes", "/about"))
             xml.append("  <url><loc>").append(siteUrl).append(path).append("</loc><changefreq>weekly</changefreq></url>\n");
         List<Article> articles = mapper.selectList(new QueryWrapper<Article>()
             .select("slug", "updated_at").eq("published", true).orderByDesc("published_at"));

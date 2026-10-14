@@ -1,8 +1,8 @@
 import { PROJECTS } from './catalog.ts'
 export type Action = {type:'search';query:string}|{type:'open_article';slug:string}|{type:'open_page';path:string}|{type:'locate_heading';text:string}|{type:'scroll_to';text:string}|{type:'set_theme';theme:'light'|'dark'}|{type:'browse_articles';query?:string;category?:string;tag?:string;page?:string}|{type:'show_comments';slug:string}|{type:'prepare_comment';slug:string;content:string;nickname?:string;parentId?:string}|{type:'copy_article_link';slug:string}|{type:'open_project';project:'blog'|'lamar-pet'|'atlas';destination:'details'|'source'|'download'}|{type:'open_game';game:'duck'|'garden'}|{type:'atlas_article';slug:string}
 export interface ActionPlan { actions:Action[]; message:string }
-export const PAGE_PATHS=['/','/articles','/atlas','/projects','/notes','/about'] as const
-const PAGE_NAMES:Record<string,string>={'/':'首页','/articles':'文章列表','/atlas':'岛图','/projects':'项目','/notes':'随记','/about':'关于'}
+export const PAGE_PATHS=['/','/articles','/atlas','/roundtable','/projects','/notes','/about'] as const
+const PAGE_NAMES:Record<string,string>={'/':'首页','/articles':'文章列表','/atlas':'岛图','/roundtable':'圆桌','/projects':'项目','/notes':'随记','/about':'关于'}
 export type ActionState='idle'|'planning'|'running'|'paused'|'stopped'|'completed'|'error'
 const plain=(v:unknown):v is Record<string,unknown> => !!v && typeof v==='object' && !Array.isArray(v)
 export const validSlug=(slug:unknown):slug is string => typeof slug==='string' && /^[a-zA-Z0-9-]{1,160}$/.test(slug)
@@ -126,5 +126,5 @@ export function validateTurn(value:unknown):ActionPlan & {intent:'answer'|'actio
     if(value.intent!=='clarify'&&options.length)throw Error('非澄清响应不能携带选项')
     if(!options.length)options=undefined
   }
-  return {...plan,intent:value.intent as 'answer'|'actions'|'clarify',options}
+  return options?{...plan,intent:value.intent as 'answer'|'actions'|'clarify',options}:{...plan,intent:value.intent as 'answer'|'actions'|'clarify'}
 }
