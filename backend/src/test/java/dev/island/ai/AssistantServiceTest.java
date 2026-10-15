@@ -14,6 +14,14 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 class AssistantServiceTest {
+    @Test void assistantIdentityUsesItsPublicCapabilitySourceWithoutDependingOnArticleMatches() {
+        when(mapper.selectList(any())).thenReturn(List.of());when(retrieval.rank(anyString(),anyList())).thenReturn(List.of());
+        for(String q:List.of("介绍下你自己","你是谁","你能帮我做什么","你有什么功能")) {
+            var prepared=service.prepareValidated(List.of(new AiController.Message("user",q)),null,new AiController.Page("/",null,null,null,null,null));
+            assertTrue(prepared.related().stream().anyMatch(s->s.slug().equals("site-assistant")),q);
+            assertTrue(dev.island.ai.graph.RetrievalEvidence.check(q,prepared.related()).sufficient(),q);
+        }
+    }
     final ArticleMapper mapper = mock(ArticleMapper.class);
     final RetrievalService retrieval = mock(RetrievalService.class);
     final AiService service = new AiService(mapper, retrieval, new ObjectMapper(), "test", "http://localhost", "test", 600);

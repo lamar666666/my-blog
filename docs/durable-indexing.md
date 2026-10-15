@@ -1,0 +1,20 @@
+# Durable article indexing
+
+Article publication saves call `RetrievalService.reindex(id)` inside the article transaction. Enqueue joins that transaction (REQUIRED), so the article update and PostgreSQL `article_index_job` row commit or roll back together. Summary generation starts after commit and cannot prevent the task from being persisted. Startup reconciliation enqueues every published current version with hash deduplication, including upgraded data with an older existing index; it does not make provider calls or sleep during startup. Keyword retrieval remains available without embedding credentials.
+
+The version is a length-delimited SHA-256 hash of title, body, excerpt and tags (the embedding inputs). Repeated cover/featured/metadata saves share the current version task. Changed content supersedes older queued/running tasks. Restoring an older content version or republishing a withdrawn article revives its superseded task. The administrator's full reindex explicitly requeues succeeded/failed current versions.
+
+A scheduled local worker claims one task using a database compare-and-set update and a random claim token. The default polling interval is 2 seconds (`app.embed.worker-delay-ms`) and initial delay is 5 seconds (`app.embed.worker-initial-delay-ms`). A running task has a 5-minute lease. Restarted workers recover expired leases, and stale claim tokens cannot finish newer claims. There are at most 3 attempts, including expired leases; retry delays are 30 and 60 seconds. Provider cooldown pauses claims for 120 seconds without consuming attempts. Missing embedding configuration is a terminal `embedding_unconfigured` failure that can be manually retried after configuration is fixed.
+
+`ArticleIndexWriter` continues to prepare vectors outside the database transaction, then lock and compare the current published article before replacing the entire index atomically. Failed provider calls, invalid vectors and failed database writes preserve the previous index. Deleted, withdrawn or changed articles cannot receive old vectors. A metadata change during preparation is retried using a fresh snapshot, while a changed embedding version is superseded.
+
+Job records contain stable error codes, never provider response bodies, API keys or URLs. The administrator endpoints use the existing ADMIN authorization and CSRF protection:
+
+- `GET /api/admin/ai/graph/index-jobs`: `{ summary, jobs, maxAttempts, embedding }`. Summary contains the counts of `queued`, `running`, `succeeded`, `failed` and `superseded`. Up to 50 recently updated jobs include `id`, `articleId`, nullable `articleTitle`, `articleVersion`, `status`, `attempts`, `maxAttempts`, nullable `errorCode`, `nextAttemptAt`, nullable `leaseUntil`, `createdAt`, and `updatedAt`. All times are epoch milliseconds. Embedding status contains `configured`, `available`, and `state` (`unconfigured`, `ready`, `cooldown`).
+- `POST /api/admin/ai/graph/index-jobs/{id}/retry`: returns `{ id, status: "queued" }` for a failed task whose article is still published at the same embedding version. Otherwise returns 409. Manual retries reset the attempt count.
+- `POST /api/admin/ai/graph/reindex`: queues all currently published articles, including previously succeeded/failed versions. An unavailable provider produces 503.
+
+Query embeddings use a bounded per-process cache: at most 128 successful numeric finite nonzero 1024-dimensional vectors for trimmed query strings, with a 120-second TTL. Keys over 2000 characters are not cached. Candidate selection, nearest-neighbor queries and evidence extraction always run again, so article changes and publication visibility are not cached.
+
+Validation uses the real JDBC queue and H2 schema, plus the existing local HTTP embedding fixture and transactional index writer tests. It covers restart claims, leases, stale completions, bounded retries, backoff, unavailable configuration, metadata coalescing, restored versions, withdrawals, old index preservation and query cache bounds. No PostgreSQL integration tests were added.
+

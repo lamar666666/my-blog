@@ -12,6 +12,7 @@ public final class SiteKnowledge {
     public record Source(String slug, String title, String excerpt, String path) {}
     public static List<Source> sources() {
         return List.of(
+            new Source("site-assistant", "孤岛助手", "我是孤岛的站内助手，提供站内内容问答和访客页面操作。可以搜索与阅读文章、查看项目和岛图、切换主题、定位文章小节、查看评论和预填评论。发布评论、复制、外部链接和下载需要访客确认；不能管理后台、操作任意网站或接管访客电脑。", "/"),
             new Source("site-home", "孤岛首页", "孤岛是 lamar 的个人技术博客。首页提供精选文章、文章搜索、项目和作者介绍入口。可以切换浅色或深色主题。", "/"),
             new Source("site-articles", "文章列表", "文章列表支持关键词、分类、标签筛选和分页。公开目录只包含已发布文章。阅读页有正文目录、评论和相关文章。助手可预填评论预览，必须由访客确认后才发布。", "/articles"),
             new Source("site-atlas", "岛图", "岛图把已发布文章按分类放到小岛地貌。前端在林间，后端聚成村落，数据沉在矿洞，运维停靠码头。点击标记可阅读文章，昼夜跟随主题。文章较多时只展示代表地标；助手可以选择指定已发布文章。", "/atlas"),
@@ -33,5 +34,9 @@ public final class SiteKnowledge {
         StringBuilder text = new StringBuilder("\n公开站点事实（只依据以下原文，不得编造未提供的正文、按键或操作成功；链接使用所给路径）：\n");
         for (Source source : sources()) text.append("### ").append(source.title()).append(" ").append(source.path()).append("\n").append(source.excerpt()).append("\n");
         return text.toString();
+    }
+    public static boolean asksAssistantIdentity(String question) {
+        return question.matches("(?s).*(?:介绍.{0,4}你自己|你是谁|你是什么助手|你.{0,4}(?:能|可以).{0,4}(?:做什么|干什么|帮我)|你.{0,3}(?:有什么|有哪些|支持什么).{0,3}(?:功能|能力)|助手.{0,3}(?:功能|能力)).*")
+            &&!question.matches("(?s).*(?:原理|源码|实现|架构|技术栈|为什么|怎么|如何|搜索|打开|切换|发布|下载).*" );
     }
 }

@@ -31,7 +31,9 @@ class GraphApiTest {
         return new ObjectMapper().readTree(response).path("id").asText();
     }
     @Test void mutationsRequireCsrf() throws Exception {
-        mvc.perform(post("/api/ai/graph/sessions")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/ai/graph/sessions")).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CSRF_INVALID"));
+        mvc.perform(post("/api/admin/ai/graph/reindex").with(user("reader").roles("USER")).with(csrf()))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
     }
     @Test void sessionsArePrivateToTheirCookieOwnerAndDeleteReturns204() throws Exception {
         var owner=new MockHttpSession();var other=new MockHttpSession();String id=create(owner);

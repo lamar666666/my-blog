@@ -5,33 +5,41 @@ export interface Stats { todayPv:number; todayUv:number; daily:StatsPoint[]; top
 export interface ArticlePage { items:Article[]; total:number; page:number; size:number }
 export interface ArticleComment { id:number; articleId:number; parentId:number|null; nickname:string; content:string; createdAt:string; parentNickname?:string; articleTitle?:string; replies?:ArticleComment[] }
 let csrf: {token:string; headerName:string}|null = null
-export async function request<T>(path:string, options:RequestInit = {}):Promise<T> {
-  const headers = new Headers(options.headers)
-  if (options.body && !(options.body instanceof FormData)) headers.set('Content-Type', 'application/json')
-  if (options.method && options.method !== 'GET') {
-    if (!csrf) { const res = await fetch('/api/auth/csrf', {credentials:'same-origin', signal:options.signal}); if(!res.ok) throw new Error('无法获取安全令牌'); csrf = await res.json() }
-    if (csrf) headers.set(csrf.headerName, csrf.token)
+export class ApiError extends Error {
+  readonly status:number
+  readonly code?:string
+  constructor(message:string,status:number,code?:string){super(message);this.name='ApiError';this.status=status;this.code=code}
+}
+async function csrfToken(signal?:AbortSignal|null){
+  if(!csrf){const response=await fetch('/api/auth/csrf',{credentials:'same-origin',signal});if(!response.ok)throw new ApiError('无法获取安全令牌',response.status);csrf=await response.json()}
+  return csrf
+}
+async function send(path:string,options:RequestInit):Promise<Response>{
+  const mutation=!['GET','HEAD','OPTIONS'].includes((options.method||'GET').toUpperCase())
+  for(let attempt=0;attempt<2;attempt++){
+    const headers=new Headers(options.headers)
+    if(options.body&&!(options.body instanceof FormData))headers.set('Content-Type','application/json')
+    const token=mutation?await csrfToken(options.signal):null
+    if(token)headers.set(token.headerName,token.token)
+    const response=await fetch('/api'+path,{...options,headers,credentials:'same-origin'})
+    if(response.ok)return response
+    const body=await response.json().catch(()=>({}))
+    // Only an explicit security-filter rejection can be retried. A network
+    // failure or permission denial must never replay a possibly applied effect.
+    if(response.status===403){if(csrf?.token===token?.token)csrf=null
+      if(body.code==='CSRF_INVALID'&&mutation&&attempt===0&&!options.signal?.aborted)continue}
+    throw new ApiError(body.message||`请求失败（${response.status}）`,response.status,typeof body.code==='string'?body.code:undefined)
   }
-  const response = await fetch('/api' + path, {...options, headers, credentials:'same-origin'})
-  if (!response.ok) {
-    if(response.status === 403) csrf = null
-    const body = await response.json().catch(() => ({}))
-    throw new Error(body.message || `请求失败（${response.status}）`)
-  }
-  if(response.status === 204) { if(path.includes('logout')) csrf=null; return undefined as T }
+  throw new Error('请求未完成')
+}
+export async function request<T>(path:string,options:RequestInit={}):Promise<T>{
+  const response=await send(path,options)
+  if(response.status===204){if(path.includes('logout'))csrf=null;return undefined as T}
   return response.json()
 }
-export async function postStream(path:string, body:unknown, signal?:AbortSignal):Promise<ReadableStream<Uint8Array>> {
-  if (!csrf) { const res = await fetch('/api/auth/csrf', {credentials:'same-origin', signal}); if(!res.ok) throw new Error('无法获取安全令牌'); csrf = await res.json() }
-  const headers = new Headers({'Content-Type':'application/json'})
-  if (csrf) headers.set(csrf.headerName, csrf.token)
-  const response = await fetch('/api' + path, {method:'POST', headers, body:JSON.stringify(body), credentials:'same-origin', signal})
-  if (!response.ok) {
-    if(response.status === 403) csrf = null
-    const data = await response.json().catch(() => ({}))
-    throw new Error(data.message || `请求失败（${response.status}）`)
-  }
-  if(!response.body) throw new Error('服务不支持流式响应')
+export async function postStream(path:string,body:unknown,signal?:AbortSignal):Promise<ReadableStream<Uint8Array>>{
+  const response=await send(path,{method:'POST',body:JSON.stringify(body),signal})
+  if(!response.body)throw new Error('服务不支持流式响应')
   return response.body
 }
 export function track(path:string) {

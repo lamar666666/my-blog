@@ -178,9 +178,11 @@ public class ArticleService {
         boolean generateSummary = Boolean.TRUE.equals(a.published) && (a.aiSummary == null || a.aiSummary.isBlank()
                 || !a.content.equals(oldContent) || !a.title.equals(oldTitle));
         long savedId = a.id;
+        // Persist the durable index task in the article transaction.
+        retrieval.reindex(savedId);
         afterCommit(() -> {
             if (generateSummary) summaries.generate(savedId);
-            retrieval.reindex(savedId);
+
         });
         return a;
     }

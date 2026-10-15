@@ -1,0 +1,42 @@
+[
+  {
+    "title": "LangChain 工具调用：消息、执行循环与权限边界",
+    "slug": "langchain-models-and-tools",
+    "excerpt": "从 AIMessage 与 ToolMessage 理解工具调用，比较手写循环和 create_agent，并检查权限、限额及副作用。",
+    "category": "AI 应用",
+    "tags": "LangChain,工具调用,Agent,Python",
+    "cover": "/images/covers/langchain-models-and-tools.svg",
+    "featured": false,
+    "file": "langchain-models-and-tools.md"
+  },
+  {
+    "title": "LangGraph 状态持久化：reducer、checkpoint 与线程",
+    "slug": "langgraph-state-and-checkpoints",
+    "excerpt": "用最小 StateGraph 观察字段覆盖与累积，区分线程快照和跨线程存储，并说明 PostgreSQL 与恢复的限制。",
+    "category": "AI 应用",
+    "tags": "LangGraph,StateGraph,Checkpoint,Python",
+    "cover": "/images/covers/langgraph-state-and-checkpoints.svg",
+    "featured": false,
+    "file": "langgraph-state-and-checkpoints.md"
+  },
+  {
+    "title": "LangGraph 人工确认：interrupt、resume 与幂等执行",
+    "slug": "langgraph-interrupt-and-resume",
+    "excerpt": "实现可暂停的审核流程，理解节点重执行，并处理操作 ID、版本失效、权限和浏览器执行前提。",
+    "category": "AI 应用",
+    "tags": "LangGraph,人工确认,幂等,Agent",
+    "cover": "/images/covers/langgraph-interrupt-and-resume.svg",
+    "featured": false,
+    "file": "langgraph-interrupt-and-resume.md"
+  },
+  {
+    "title": "RAG 与 Agent：证据检索、动作边界和失败评测",
+    "slug": "rag-and-agent-boundaries",
+    "excerpt": "建立可追溯的检索接口，区分相似度与可信度，组合问答和动作，并按检索、回答、引用与执行评测失败。",
+    "category": "AI 应用",
+    "tags": "RAG,LangChain,Agent,评测",
+    "cover": "/images/covers/rag-and-agent-boundaries.svg",
+    "featured": false,
+    "file": "rag-and-agent-boundaries.md"
+  }
+]

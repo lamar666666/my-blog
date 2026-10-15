@@ -356,8 +356,8 @@ export function describeAction(a:Action) {
   return a.theme==='dark'?'切换深色主题':'切换浅色主题'
 }
 
-export function validateTurn(value:unknown):ActionPlan & {intent:'answer'|'actions'|'clarify';options?:{label:string;send:string}[];conversationReply?:string} {
-  if(!plain(value)||Object.keys(value).some(k=>!['intent','actions','message','options','conversationReply'].includes(k))||typeof value.intent!=='string'||!['answer','actions','clarify'].includes(value.intent))throw Error('助手响应格式无效')
+export function validateTurn(value:unknown):ActionPlan & {intent:'answer'|'actions'|'clarify';options?:{label:string;send:string}[];conversationReply?:string;subgoals?:{title:string;tool:Action['type']}[]} {
+  if(!plain(value)||Object.keys(value).some(k=>!['intent','actions','message','options','conversationReply','subgoals'].includes(k))||typeof value.intent!=='string'||!['answer','actions','clarify'].includes(value.intent))throw Error('助手响应格式无效')
   const plan=validatePlan({actions:value.actions,message:value.message})
   if(value.intent!=='actions'&&plan.actions.length)throw Error('问答响应包含意外操作')
   if(value.intent==='clarify'&&!plan.message.trim())throw Error('澄清消息不能为空')
@@ -373,6 +373,11 @@ export function validateTurn(value:unknown):ActionPlan & {intent:'answer'|'actio
     if(value.intent!=='clarify'&&options.length)throw Error('非澄清响应不能携带选项')
     if(!options.length)options=undefined
   }
-  const result={...plan,intent:value.intent as 'answer'|'actions'|'clarify',...(options?{options}:{}),...(conversationReply?{conversationReply}:{})}
+  let subgoals:{title:string;tool:Action['type']}[]|undefined
+  if(Object.hasOwn(value,'subgoals')){
+    if(value.intent!=='actions'||!plan.actions.length||!Array.isArray(value.subgoals)||value.subgoals.length<1||value.subgoals.length>6)throw Error('任务计划格式无效')
+    subgoals=value.subgoals.map(g=>{if(!plain(g)||Object.keys(g).some(k=>!['title','tool'].includes(k))||!bounded(g.title,80)||typeof g.tool!=='string'||!Object.hasOwn(TOOL_REGISTRY,g.tool))throw Error('任务子目标无效');return {title:g.title.trim(),tool:g.tool as Action['type']}})
+  }
+  const result={...plan,intent:value.intent as 'answer'|'actions'|'clarify',...(options?{options}:{}),...(conversationReply?{conversationReply}:{}),...(subgoals?{subgoals}:{})}
   return result
 }

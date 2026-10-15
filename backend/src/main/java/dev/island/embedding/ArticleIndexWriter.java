@@ -17,10 +17,12 @@ public class ArticleIndexWriter {
     private final ArticleMapper articles;
     private final ArticleEmbeddingMapper embeddings;
     private final TransactionTemplate transaction;
+    private final TransactionTemplate removalTransaction;
 
     public ArticleIndexWriter(ArticleMapper articles, ArticleEmbeddingMapper embeddings,
                               PlatformTransactionManager transactions) {
         this.articles = articles; this.embeddings = embeddings;
+        removalTransaction = new TransactionTemplate(transactions);
         transaction = new TransactionTemplate(transactions);
         transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
@@ -40,7 +42,8 @@ public class ArticleIndexWriter {
     }
 
     public void removeIfUnpublished(long id) {
-        transaction.executeWithoutResult(status -> {
+        // Join article withdrawal saves, avoiding a second connection waiting on our own row lock.
+        removalTransaction.executeWithoutResult(status -> {
             Article current = locked(id);
             if (current != null && !Boolean.TRUE.equals(current.published))
                 embeddings.delete(new QueryWrapper<ArticleEmbedding>().eq("article_id", id));

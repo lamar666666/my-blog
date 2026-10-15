@@ -40,7 +40,9 @@ public class SecurityConfig {
             .csrf(csrf -> csrf.csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
             .securityContext(ctx -> ctx.securityContextRepository(repository))
             .exceptionHandling(errors -> errors.authenticationEntryPoint((req,res,e) -> { res.setStatus(401); res.setContentType("application/json;charset=UTF-8"); res.getWriter().write("{\"message\":\"请先登录\"}"); })
-                .accessDeniedHandler((req,res,e) -> { res.setStatus(403); res.setContentType("application/json;charset=UTF-8"); res.getWriter().write("{\"message\":\"权限不足或安全令牌已过期，请刷新后重试\"}"); }))
+                .accessDeniedHandler((req,res,e) -> { res.setStatus(403); res.setContentType("application/json;charset=UTF-8");
+                    boolean csrfError=e instanceof org.springframework.security.web.csrf.CsrfException;
+                    res.getWriter().write(csrfError?"{\"code\":\"CSRF_INVALID\",\"message\":\"安全令牌已过期，请重试\"}":"{\"code\":\"ACCESS_DENIED\",\"message\":\"没有执行此操作的权限\"}"); }))
             .logout(logout -> logout.logoutUrl("/api/auth/logout").logoutSuccessHandler((req,res,a) -> res.setStatus(204)))
             .build();
     }

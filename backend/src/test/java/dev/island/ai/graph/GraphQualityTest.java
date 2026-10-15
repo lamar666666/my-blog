@@ -11,6 +11,18 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class GraphQualityTest {
+    @Test void weakLexicalOverlapCanBeAcceptedByEvidenceReadingButMissingNamedEntitiesCannot() {
+        var ai=mock(AiService.class);var s=state("为什么任务中断后可以接着做");
+        var sources=List.of(new AiService.Related("checkpoint","检查点持久化","每一步保存状态，恢复时从保存的节点继续执行。"));
+        when(ai.prepareValidated(anyList(),isNull(),any(),eq("ip"))).thenReturn(new AiService.Prepared(List.of(),sources));
+        when(ai.jsonCompletion(anyList(),eq(200))).thenReturn("{\"supported\":true}");
+        assertTrue(new GraphAnswerPreparation(ai,new ObjectMapper()).prepare(s,"ip").sufficient());
+        verify(ai,times(1)).jsonCompletion(anyList(),eq(200));
+        reset(ai);s=state("Kafka KRaft选主");
+        when(ai.prepareValidated(anyList(),isNull(),any(),eq("ip"))).thenReturn(new AiService.Prepared(List.of(),sources));
+        when(ai.jsonCompletion(anyList(),eq(200))).thenReturn("{\"supported\":true}");
+        assertFalse(new GraphAnswerPreparation(ai,new ObjectMapper()).prepare(s,"ip").sufficient());
+    }
     @Test void unsupportedNamedTechnologyCannotBeCoveredByGenericMatches() {
         var sources=List.of(new AiService.Related("java","Java 线程池","线程创建与并发", "/articles/java"));
         var check=RetrievalEvidence.check("Kafka KRaft 模式如何选主",sources);

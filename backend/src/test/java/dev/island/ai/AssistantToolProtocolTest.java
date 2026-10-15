@@ -11,6 +11,17 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 class AssistantToolProtocolTest {
+    @Test void nativePlanPairsMetadataWithOneActionAndCannotClaimGoalStatus() {
+        var json=new ObjectMapper();var protocol=new AssistantModelProtocol(json);
+        var plan=Map.of("type","function","function",Map.of("name","assistant_plan","arguments","{\"subgoals\":[{\"title\":\"切换深色\",\"tool\":\"set_theme\"}]}"));
+        var action=Map.of("type","function","function",Map.of("name","set_theme","arguments","{\"theme\":\"dark\"}"));
+        String envelope=protocol.structured(Map.of("tool_calls",List.of(plan,action)),true);
+        var turn=new SiteAssistantPlanner(null,null,null,json).validate(envelope,List.of(),null);
+        assertEquals(1,turn.subgoals().size());assertEquals("set_theme",turn.subgoals().getFirst().tool());
+        assertEquals("{}",protocol.structured(Map.of("tool_calls",List.of(plan)),true));
+        assertEquals("{}",protocol.structured(Map.of("tool_calls",List.of(plan,plan,action)),true));
+        assertEquals("{}",protocol.structured(Map.of("tool_calls",List.of(plan,action,action)),true));
+    }
     @Test void socialReplyIsOptionalAndCannotMixRetrievalActionsOrExtraNarration() {
         var json=new ObjectMapper();var planner=new SiteAssistantPlanner(null,null,null,json);
         String social="{\"intent\":\"answer\",\"actions\":[],\"message\":\"\",\"conversationReply\":\"不客气！\"}";

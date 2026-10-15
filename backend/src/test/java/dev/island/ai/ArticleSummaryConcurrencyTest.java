@@ -15,11 +15,13 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
-@SpringBootTest(properties = {"spring.datasource.url=jdbc:h2:mem:summaryrace;MODE=MySQL;DB_CLOSE_DELAY=-1", "spring.datasource.username=sa", "spring.datasource.password=", "app.admin.password=test-password", "app.minio.username=test", "app.minio.password=testpassword", "app.cache-enabled=false"})
+@SpringBootTest(properties = {"spring.datasource.url=jdbc:h2:mem:summaryrace;MODE=MySQL;DB_CLOSE_DELAY=-1", "spring.datasource.username=sa", "spring.datasource.password=", "app.admin.password=test-password", "app.minio.username=test", "app.minio.password=testpassword", "app.cache-enabled=false", "app.embed.worker-initial-delay-ms=3600000"})
 class ArticleSummaryConcurrencyTest {
     @Autowired ArticleMapper mapper;
     @Autowired PlatformTransactionManager transactions;
     @Autowired javax.sql.DataSource datasource;
+    @Autowired RetrievalService durableRetrieval;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     Article create(String slug) {
         Article a = new Article(); a.title = "Original"; a.content = "Original body"; a.slug = slug; a.excerpt = "Excerpt";
         a.category = "Tests"; a.tags = ""; a.cover = ""; a.published = true; a.featured = false;
@@ -62,7 +64,7 @@ class ArticleSummaryConcurrencyTest {
         return new ArticleService(mapper, null, new ObjectMapper(), false, mock(StatsService.class), summaries, retrieval);
     }
     ArticleInput input(String slug) { return new ArticleInput("Saved", slug, "Excerpt", "Committed body", "Tests", "", "", true, false); }
-    @Test void summaryAndIndexStartOnlyAfterCommittedRowIsVisibleToAnotherConnection() throws Exception {
+    @Test void indexEnqueuesInsideSaveWhileSummarySeesOnlyTheCommittedRow() throws Exception {
         var summaries = mock(ArticleSummaryService.class); var retrieval = mock(RetrievalService.class);
         doAnswer(invocation -> {
             try (var connection = datasource.getConnection(); var query = connection.prepareStatement("SELECT content FROM article WHERE id=?")) {
@@ -72,20 +74,44 @@ class ArticleSummaryConcurrencyTest {
         }).when(summaries).generate(anyLong());
         var saved = new TransactionTemplate(transactions).execute(status -> {
             Article a = service(summaries, retrieval).save(null, input("summary-commit"));
-            verifyNoInteractions(summaries, retrieval); return a;
+            verifyNoInteractions(summaries);
+            verify(retrieval).reindex(a.id);
+            return a;
         });
         verify(summaries).generate(saved.id); verify(retrieval).reindex(saved.id);
     }
-    @Test void rolledBackSaveDoesNotDispatchBackgroundTasks() {
+    @Test void rolledBackSaveDoesNotDispatchSummaryDespiteTransactionalIndexEnqueue() {
         var summaries = mock(ArticleSummaryService.class); var retrieval = mock(RetrievalService.class);
+        var savedId = new java.util.concurrent.atomic.AtomicLong();
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            service(summaries, retrieval).save(null, input("summary-rollback")); status.setRollbackOnly();
+            Article a = service(summaries, retrieval).save(null, input("summary-rollback"));
+            savedId.set(a.id);
+            verify(retrieval).reindex(a.id);
+            verifyNoInteractions(summaries);
+            status.setRollbackOnly();
         });
-        verifyNoInteractions(summaries, retrieval);
+        verifyNoInteractions(summaries);
+        verify(retrieval).reindex(savedId.get());
+        assertNull(mapper.selectById(savedId.get()));
     }
     @Test void directNontransactionSaveStillDispatches() {
         var summaries = mock(ArticleSummaryService.class); var retrieval = mock(RetrievalService.class);
         var a = service(summaries, retrieval).save(null, input("summary-direct"));
         verify(summaries).generate(a.id); verify(retrieval).reindex(a.id);
+    }
+    @Test void durableIndexTaskIsInvisibleToWorkersUntilArticleCommit() {
+        var summaries = mock(ArticleSummaryService.class);
+        var saved = new TransactionTemplate(transactions).execute(status -> {
+            Article a = service(summaries, durableRetrieval).save(null, input("summary-durable-commit"));
+            assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM article_index_job WHERE article_id=?",Integer.class,a.id));
+            try (var connection = datasource.getConnection(); var query = connection.prepareStatement("SELECT COUNT(*) FROM article_index_job WHERE article_id=?")) {
+                query.setLong(1,a.id);
+                try (var result = query.executeQuery()) { assertTrue(result.next()); assertEquals(0,result.getInt(1)); }
+            } catch (java.sql.SQLException e) { throw new AssertionError(e); }
+            verifyNoInteractions(summaries);
+            return a;
+        });
+        verify(summaries).generate(saved.id);
+        assertEquals("queued",jdbc.queryForObject("SELECT status FROM article_index_job WHERE article_id=?",String.class,saved.id));
     }
 }

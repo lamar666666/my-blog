@@ -3,7 +3,7 @@ import { ref, reactive, nextTick, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { RouteLocationRaw } from 'vue-router'
 import { Bot, X, SendHorizonal, LoaderCircle, Trash2, BookOpen, ChevronUp } from '@lucide/vue'
-import { postStream, request } from '../api'
+import { postStream, request,ApiError } from '../api'
 import type { Article, ArticlePage } from '../api'
 import { renderMarkdown } from '../markdown'
 import { useChat } from '../stores/chat'
@@ -13,12 +13,15 @@ import { PROJECTS, GAMES } from '../assistant/catalog'
 import { hasCapability, invokeCapability } from '../assistant/public-capabilities'
 import { ActionController, validSlug, validateTurn, validatePlan, describeAction } from '../assistant/actions'
 import type { Action, ActionState } from '../assistant/actions'
-import { createSession, getSession, deleteSession, startRun, claim, receipt, control, streamAnswer, storedSession, storeSession, newRunId, isTerminal,keepRun,saveReceipt,savedReceipt,clearReceipt,confirmedStop } from '../assistant/graph'
+import { createSession, getSession, deleteSession, startRun, claim, receipt, control, streamAnswer, storedSession, storeSession, newRunId, isTerminal,keepRun,saveReceipt,savedReceipt,clearReceipt,confirmedStop,ownsRunControls,confirmedPause,recoverSession,canNotifyConfirmation,canApplyRestore } from '../assistant/graph'
 import type { GraphSession, GraphObservation } from '../assistant/graph'
 import { ensureActive, waitFor, chooseHeading, chooseLandmark, NavigationCheckpoint, HeadingContext, PageRouteContext, browseTarget, conversationHistory, pageContext, sourcePath, VisitorConfirmation, articleCandidates, resolveConversationChoice } from '../assistant/site'
 import type { Confirmation } from '../assistant/site'
+import TaskProgress from './TaskProgress.vue'
+import {taskGoals} from '../assistant/task-progress'
+import type {TaskGoal} from '../assistant/task-progress'
 interface Source { slug:string; title:string; excerpt:string; path?:string }
-interface Msg { role:'user'|'assistant'; text:string; requestText?:string; memory?:string; completed?:Action[]; initialPath?:string; candidates?:{slug:string;title:string}[]; sources?:Source[]; sourceReceived?:boolean; progress?:string; action?:boolean; context?:boolean; options?:{label:string;send:string}[]; picked?:string }
+interface Msg { role:'user'|'assistant'; text:string; requestText?:string; memory?:string; completed?:Action[]; initialPath?:string; candidates?:{slug:string;title:string}[]; sources?:Source[]; sourceReceived?:boolean; progress?:string; action?:boolean; context?:boolean; options?:{label:string;send:string}[]; picked?:string;goals?:TaskGoal[] }
 const route=useRoute(),router=useRouter(),chat=useChat(),theme=useTheme()
 const pending=ref(false),input=ref(''),mode=ref<'auto'|'chat'|'actions'>('auto')
 const actionState=ref<ActionState>('idle'),actionMessage=ref('')
@@ -359,20 +362,22 @@ const controller=new ActionController({
 })
 let graphSession:string|undefined,graphRunId:string|undefined
 let graphStopPending=false
+let graphPausePending=false,graphPauseInFlight=false
 let graphControlQueue:Promise<unknown>=Promise.resolve()
 function notifyGraphConfirmation(waiting:boolean) {
-  const id=graphSession,run=graphRunId
-  if(id&&run)graphControlQueue=graphControlQueue.catch(()=>{}).then(()=>graphRunId===run&&!graphStopPending?control(id,run,waiting?'wait':'resume',observeNow()):undefined)
+  const id=graphSession,run=graphRunId,generation=chatGeneration
+  if(id&&run)graphControlQueue=graphControlQueue.catch(()=>{}).then(()=>canNotifyConfirmation({runId:graphRunId,generation:chatGeneration,state:actionState.value,pausePending:graphPausePending,stopPending:graphStopPending},{runId:run,generation})?control(id,run,waiting?'wait':'resume',observeNow()):undefined)
 }
 function observeNow():GraphObservation {
   const headings=[...document.querySelectorAll<HTMLElement>('[id^="section-"]')].map(h=>(h.textContent||'').trim()).filter(t=>t&&t.length<=120).slice(0,12)
   return {page:pageContext(route),candidates:visibleCandidates(),headings,theme:theme.dark?'dark':'light'}
 }
 async function ensureGraphSession(signal:AbortSignal):Promise<string> {
-  if(graphSession)return graphSession
-  const stored=storedSession()
-  if(stored){try{const s=await getSession(stored,signal);graphSession=s.id;storeSession(s.id);return s.id}catch{storeSession(undefined)}}
-  const s=await createSession(signal);graphSession=s.id;storeSession(s.id);return s.id
+  const previous=graphSession||storedSession()
+  const id=await recoverSession(previous,id=>getSession(id,signal),async()=>(await createSession(signal)).id)
+  ensureActive(signal)
+  if(previous&&previous!==id){graphRunId=undefined;clearReceipt();narrate('planning','旧会话已过期，已创建新会话；不会重放之前的操作。')}
+  graphSession=id;storeSession(id);return id
 }
 function clipOptions(value:unknown){return (Array.isArray(value)?value:[]).filter((o):o is {label:string;send:string}=>!!o&&typeof o==='object'&&typeof (o as {label?:unknown}).label==='string'&&typeof (o as {send?:unknown}).send==='string').slice(0,4)}
 async function graphAnswer(state:GraphSession,generation:number,signal:AbortSignal) {
@@ -398,6 +403,8 @@ async function driveGraph(initial:GraphSession,generation:number,signal:AbortSig
   let state=initial
   const started=Date.now()
   while(!signal.aborted&&generation===chatGeneration){
+    const goals=taskGoals(state.taskGoals)
+    if(goals.length){if(!actionReply)narrate('planning','正在核对任务进度…');if(actionReply)actionReply.goals=goals}
     if(state.status==='PLANNING') {if(Date.now()-started>90000)throw Error('任务仍在处理中，请稍后点击继续');await waitFor(()=>signal.aborted?true:null,signal,800).catch(()=>{});ensureActive(signal);state=await getSession(state.id,signal);continue}
     if(state.status==='ACTION_RUNNING'||state.status==='WAITING_CONFIRMATION') {
       state=await control(state.id,state.runId!,'pause',observeNow(),signal)
@@ -408,7 +415,8 @@ async function driveGraph(initial:GraphSession,generation:number,signal:AbortSig
       narrate('running','执行 '+label);actionState.value='running'
       headingContext.bind([action],currentArticle());pageRoutes.bind([action],route.fullPath,target=>router.resolve(target).fullPath)
       let ok=true,error:string|null=null
-      await claim(state.id,state.runId,cmd.id,signal)
+      const claimed=await claim(state.id,state.runId,cmd.id,signal)
+      if(actionReply)actionReply.goals=taskGoals(claimed.taskGoals)
       try{
         await execute(action,signal);checked(signal)
         if(actionReply)(actionReply.completed??=[]).push({...action})
@@ -430,10 +438,11 @@ async function driveGraph(initial:GraphSession,generation:number,signal:AbortSig
   return state
 }
 async function graphTurn(requestText:string) {
-  graphStopPending=false
+  graphStopPending=false;graphPausePending=false
   pending.value=true;const generation=++chatGeneration,abort=new AbortController();chatAbort=abort
   let runId='',finished:GraphSession|undefined
   try {
+    narrate('planning','正在连接会话…');actionState.value='planning'
     const id=await ensureGraphSession(abort.signal)
     runId=newRunId();graphRunId=runId
     narrate('planning','正在理解你的请求…');actionState.value='planning'
@@ -448,6 +457,7 @@ async function graphTurn(requestText:string) {
 }
 async function resumeGraph() {
   if(graphStopPending){await stopRun();return}
+  if(graphPausePending){await pauseRun();return}
   if(!graphSession||!graphRunId||pending.value)return
   pending.value=true;const generation=++chatGeneration,abort=new AbortController();chatAbort=abort
   try {
@@ -461,21 +471,39 @@ async function resumeGraph() {
     const finished=await driveGraph(state,generation,abort.signal)
     graphRunId=keepRun(graphRunId,recoveringRun,finished.status)
   } catch(e) {
-    if(generation===chatGeneration&&!abort.signal.aborted){actionState.value='idle';narrate('error',String((e as Error).message||'恢复失败'))}
+    if(generation===chatGeneration&&!abort.signal.aborted){
+      if(e instanceof ApiError&&e.status===404){expireGraphSession();narrate('error','会话已过期，无法恢复上次任务。请重新发起请求；先前操作不会自动重放。')}
+      else{actionState.value='paused';narrate('paused','恢复失败：'+String((e as Error).message||'连接失败')+'。原任务已保留，可以重试。')}
+    }
   } finally {
     if(generation===chatGeneration){pending.value=false;chatAbort=undefined;if(['planning','running'].includes(actionState.value))actionState.value='idle'}
   }
 }
-function pauseRun() {
+function expireGraphSession(){graphSession=undefined;graphRunId=undefined;graphPausePending=false;graphStopPending=false;storeSession(undefined);clearReceipt();actionState.value='idle'}
+async function pauseRun():Promise<boolean> {
   controller.pause()
   const id=graphSession,run=graphRunId
-  if(id&&run){++chatGeneration;chatAbort?.abort();chatAbort=undefined;pending.value=false;actionState.value='paused';narrate('paused','任务已暂停');void control(id,run,'pause',observeNow()).then(s=>{if(graphRunId===run&&s.status==='PAUSED'){actionState.value='paused';narrate('paused',s.message||'已暂停')}}).catch(()=>{})}
+  if(!id||!run)return true
+  if(graphPauseInFlight||graphStopPending)return false
+  graphPauseInFlight=true;graphPausePending=true
+  const generation=++chatGeneration;chatAbort?.abort();chatAbort=undefined;pending.value=false;actionState.value='paused';narrate('paused','正在确认暂停，页面操作已停止…')
+  try{
+    await graphControlQueue.catch(()=>{})
+    const state=await control(id,run,'pause',observeNow())
+    if(graphRunId!==run||generation!==chatGeneration||graphStopPending)return false
+    if(confirmedPause(state,run)){graphPausePending=false;narrate('paused','服务端已确认暂停。');return true}
+    if(confirmedStop(state,run)){graphPausePending=false;graphRunId=undefined;clearReceipt();actionState.value='idle';narrate(state.status==='COMPLETED'?'completed':state.status==='FAILED'?'error':'stopped',state.message||'任务已结束');return true}
+    throw Error('服务器尚未确认暂停')
+  }catch(e){if(graphRunId===run&&generation===chatGeneration&&!graphStopPending){
+    if(e instanceof ApiError&&e.status===404){expireGraphSession();narrate('error','会话已过期，无法确认原任务状态；页面操作已停止，请重新发起请求。')}
+    else narrate('paused','暂停状态未确认，页面操作已停止。点击“重试暂停”核对服务端状态。')
+  }return false}finally{graphPauseInFlight=false}
 }
-function resumeRun() { if(graphSession&&graphRunId)void resumeGraph();else controller.resume() }
+function resumeRun() { if(graphPausePending)void pauseRun();else if(graphSession&&graphRunId)void resumeGraph();else controller.resume() }
 async function stopRun():Promise<boolean> {
   const id=graphSession,run=graphRunId;controller.stop()
   if(!id||!run)return true
-  graphStopPending=true;++chatGeneration;chatAbort?.abort();chatAbort=undefined;pending.value=false
+  graphStopPending=true;graphPausePending=false;++chatGeneration;chatAbort?.abort();chatAbort=undefined;pending.value=false
   actionState.value='paused';narrate('paused','正在确认停止任务…')
   try {
     const state=await control(id,run,'stop')
@@ -542,14 +570,20 @@ watch(()=>route.fullPath,()=>{clearHighlight();if(pending.value&&!navigation)sto
 watch(()=>chat.article,slug=>{if(slug)msgs.value.push({role:'assistant',text:`已打开《${chat.articleTitle}》。助手会使用当前页面作为上下文。`,context:true})})
 onMounted(()=>{
   for(const name of takeoverEvents)window.addEventListener(name,takeover,{capture:true,passive:true})
-  const stored=storedSession()
+  const stored=storedSession(),restoreGeneration=chatGeneration
   if(stored)void getSession(stored).then(s=>{
+    if(!canApplyRestore(stored,storedSession(),restoreGeneration,chatGeneration))return
     graphSession=s.id
     if(s.messages?.length)msgs.value=[{...greeting},...s.messages.filter(m=>['user','assistant'].includes(m.role)&&typeof m.content==='string').map(m=>({role:m.role,text:m.content.replace(/\n(?:候选|实际操作)：[\s\S]*$/,'')}))]
     if(s.sources?.length){const last=msgs.value.at(-1);if(last?.role==='assistant'){last.sources=sources(s.sources);last.sourceReceived=true;last.candidates=articleCandidates(last.sources.filter(r=>sourcePath(r)==='/articles/'+r.slug))}}
     if(s.status==='CLARIFY'){const last=msgs.value.at(-1);if(last?.role==='assistant')last.options=clipOptions(s.options)}
-    if(!isTerminal(s.status)&&s.runId){graphSession=s.id;graphRunId=s.runId;msgs.value.push({role:'assistant',text:'上次有个任务还没结束（恢复不会自动执行页面操作）。',options:[{label:'继续任务',send:'__resume__'},{label:'放弃任务',send:'__abort__'}]})}
-  }).catch(()=>storeSession(undefined))
+    const lastProgress=msgs.value.at(-1);if(lastProgress?.role==='assistant')lastProgress.goals=taskGoals(s.taskGoals)
+    if(!isTerminal(s.status)&&s.runId){graphSession=s.id;graphRunId=s.runId;actionState.value='paused';msgs.value.push({role:'assistant',text:'上次有个任务还没结束。请选择继续或放弃；恢复前会核对状态，不会自动执行旧操作。',options:[{label:'继续任务',send:'__resume__'},{label:'放弃任务',send:'__abort__'}]})}
+  }).catch(e=>{
+    if(!canApplyRestore(stored,storedSession(),restoreGeneration,chatGeneration))return
+    if(e instanceof ApiError&&e.status===404){graphSession=undefined;storeSession(undefined);clearReceipt()}
+    else msgs.value.push({role:'assistant',text:'暂时无法加载上次会话。记录已保留，连接恢复后可重新打开页面；不会自动执行旧操作。',context:true})
+  })
 })
 onUnmounted(()=>{cancelChat();stopRun();removeGuard();removeResolve();removeAfter();hideCursor();for(const name of takeoverEvents)window.removeEventListener(name,takeover,true)})
 </script>
@@ -560,7 +594,7 @@ onUnmounted(()=>{cancelChat();stopRun();removeGuard();removeResolve();removeAfte
       <div v-if="peek" class="ai-peek" role="status" @click="expandPeek">
         <span class="peek-dot"></span>
         <span class="peek-text">{{ actionMessage||'助手正在操作页面…' }}</span>
-        <button v-if="actionState==='paused'" class="ai-tool" @click.stop="resumeRun()">继续</button>
+        <button v-if="actionState==='paused'" class="ai-tool" @click.stop="resumeRun()">{{ graphPausePending?'重试暂停':'继续' }}</button>
         <button v-else class="ai-tool" @click.stop="pauseRun()">暂停</button>
         <button class="ai-tool" @click.stop="stopRun()">停止</button>
         <button class="icon-button peek-expand" aria-label="展开对话" @click.stop="expandPeek"><ChevronUp :size="18"/></button>
@@ -575,7 +609,8 @@ onUnmounted(()=>{cancelChat();stopRun();removeGuard();removeResolve();removeAfte
           <div v-if="m.role==='assistant'&&m.text" class="ai-md" v-html="html(m)"></div><p v-else-if="m.role==='user'">{{ m.text }}</p>
           <div v-if="m.options?.length" class="ai-options"><button v-for="o in m.options" :key="o.label" class="ai-option" :class="{picked:m.picked===o.label}" :disabled="m.picked!=null" @click="pickOption(m,o)">{{ o.label }}</button></div>
           <p v-if="m.progress" class="ai-typing" role="status"><LoaderCircle :size="15" class="spin"/>{{ m.progress }}</p>
-          <div v-if="m.action&&['planning','running','paused'].includes(actionState)" class="ai-msg-controls"><button v-if="actionState==='paused'" class="ai-tool" @click="resumeRun()">继续</button><button v-else class="ai-tool" @click="pauseRun()">暂停</button><button class="ai-tool" @click="stopRun()">停止</button></div>
+          <TaskProgress v-if="m.goals?.length" :goals="m.goals" :active="ownsRunControls(m,actionReply,actionState)"/>
+          <div v-if="ownsRunControls(m,actionReply,actionState)" class="ai-msg-controls"><button v-if="actionState==='paused'" class="ai-tool" @click="resumeRun()">{{ graphPausePending?'重试暂停':'继续' }}</button><button v-else class="ai-tool" @click="pauseRun()">暂停</button><button class="ai-tool" @click="stopRun()">停止</button></div>
           <p v-if="m.sourceReceived&&!m.sources?.length" class="ai-no-sources">本次未检索到可提供的正文资料。</p><details v-if="m.sources?.length" class="ai-sources"><summary>检索资料（{{ m.sources.length }}）</summary><p class="ai-source-note">可查看正文摘录，点击标题阅读原文。</p><div v-for="r in m.sources" :key="r.path||r.slug" class="ai-source"><RouterLink :to="sourcePath(r)||'/'">{{ r.title }}</RouterLink><div class="ai-source-excerpt ai-md" v-html="renderMarkdown(r.excerpt||'本次未提供摘录。')"></div></div></details>
         </div>
       </div>

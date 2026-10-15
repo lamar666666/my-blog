@@ -57,7 +57,7 @@ class AssistantModelHttpTest {
             assertEquals("set_theme",result.path("actions").path(0).path("type").asText());
             var payload=json.readTree(request.get());
             assertFalse(payload.has("response_format"));assertEquals("required",payload.path("tool_choice").asText());
-            assertEquals(15,payload.path("tools").size());
+            assertEquals(AssistantToolRegistry.all().size()+3,payload.path("tools").size());
             assertEquals(AssistantToolRegistry.all().get(0).name(),payload.path("tools").path(0).path("function").path("name").asText());
             assertFalse(payload.path("tools").path(0).path("function").path("parameters").path("additionalProperties").asBoolean());
         } finally {server.stop(0);}

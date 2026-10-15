@@ -1,16 +1,35 @@
-import { request, postStream } from '../api.ts'
+import { request, postStream, ApiError } from '../api.ts'
 import { SseParser } from './sse.ts'
 import type { PageContext } from './site.ts'
+import type {TaskGoal} from './task-progress.ts'
+
+export function ownsRunControls(message:{action?:boolean},active:object|undefined,state:string):boolean {
+  return message===active&&message.action===true&&['planning','running','paused'].includes(state)
+}
+export function confirmedPause(state:Pick<GraphSession,'runId'|'status'>,runId:string):boolean {
+  return state.runId===runId&&state.status==='PAUSED'
+}
+export function canNotifyConfirmation(current:{runId:string|undefined;generation:number;state:string;pausePending:boolean;stopPending:boolean},captured:{runId:string;generation:number}):boolean{
+  return current.runId===captured.runId&&current.generation===captured.generation&&!current.pausePending&&!current.stopPending&&['planning','running'].includes(current.state)
+}
+export function canApplyRestore(expected:string,current:string|undefined,generation:number,currentGeneration:number):boolean{
+  return expected===current&&generation===currentGeneration
+}
+export async function recoverSession(existing:string|undefined,load:(id:string)=>Promise<{id:string}>,create:()=>Promise<string>):Promise<string>{
+  if(existing)try{return (await load(existing)).id}catch(error){if(!(error instanceof ApiError)||error.status!==404)throw error}
+  return create()
+}
 
 // Wire protocol for /api/ai/graph — the server owns the plan/dispatch loop;
 // the browser claims commands, executes them, and posts receipts back.
 export interface GraphObservation { page:PageContext; candidates:{slug:string;title:string}[]; headings:string[]; theme:string|null }
-export interface GraphCommand { id:string; action:Record<string,string> }
+export interface GraphCommand { id:string; action:Record<string,string>;goalId?:string|null }
 export interface GraphSession {
   id:string; runId:string|null; status:string; node:string; message:string; goal:string; mode:string
   steps:number; decisions:number; retries:number
   command:GraphCommand|null; options:{label:string;send:string}[]; sources:unknown[]; results:unknown[]
   messages?:{role:'user'|'assistant';content:string}[]
+  taskGoals?:TaskGoal[]
 }
 export interface PendingReceipt {runId:string;commandId:string;success:boolean;error:string|null;observation:GraphObservation}
 export function keepRun(current:string|undefined,finished:string,status:string|undefined):string|undefined {

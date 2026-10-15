@@ -1,6 +1,29 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createSession, startRun, claim, receipt, control, streamAnswer, isTerminal, newRunId, storedSession, storeSession,keepRun,saveReceipt,savedReceipt,clearReceipt,confirmedStop } from '../src/assistant/graph.ts'
+import { createSession, startRun, claim, receipt, control, streamAnswer, isTerminal, newRunId, storedSession, storeSession,keepRun,saveReceipt,savedReceipt,clearReceipt,confirmedStop, ownsRunControls,confirmedPause,recoverSession,canNotifyConfirmation,canApplyRestore } from '../src/assistant/graph.ts'
+
+test('cancelled confirmations cannot resume a paused or replaced run',()=>{
+ const current={runId:'r1',generation:3,state:'running',pausePending:false,stopPending:false},captured={runId:'r1',generation:3}
+ assert.equal(canNotifyConfirmation(current,captured),true)
+ for(const changed of [{state:'paused'},{pausePending:true},{stopPending:true},{generation:4},{runId:'r2'}])assert.equal(canNotifyConfirmation({...current,...changed},captured),false)
+})
+test('late restoration cannot overwrite a cleared session or a new request',()=>{
+ assert.equal(canApplyRestore('s1','s1',2,2),true)
+ assert.equal(canApplyRestore('s1',undefined,2,2),false)
+ assert.equal(canApplyRestore('s1','s2',2,2),false)
+ assert.equal(canApplyRestore('s1','s1',2,3),false)
+})
+
+test('task controls belong to the active bubble, never earlier replies',()=>{
+ const old={action:true},active={action:true},ordinary={action:false}
+ for(const state of ['planning','running','paused']){
+  assert.equal(ownsRunControls(old,active,state),false)
+  assert.equal(ownsRunControls(active,active,state),true)
+  assert.equal(ownsRunControls(ordinary,active,state),false)
+ }
+ assert.equal(ownsRunControls(active,undefined,'planning'),false)
+ assert.equal(ownsRunControls(active,active,'idle'),false)
+})
 
 const calls=[]
 let routes={}
@@ -14,6 +37,21 @@ globalThis.fetch=async(url,opts={})=>{
 }
 const session={id:'s1',runId:null,status:'IDLE',node:'',message:'',goal:'',mode:'',steps:0,decisions:0,retries:0,command:null,options:[],sources:[],results:[]}
 const obs={page:{path:'/'},candidates:[],headings:[],theme:'light'}
+test('pause acknowledgement must identify the same run and cannot accept a still active state',()=>{
+ assert.equal(confirmedPause({runId:'r1',status:'PAUSED'},'r1'),true)
+ assert.equal(confirmedPause({runId:'r2',status:'PAUSED'},'r1'),false)
+ assert.equal(confirmedPause({runId:'r1',status:'ACTION_RUNNING'},'r1'),false)
+ assert.equal(confirmedPause({runId:'r1',status:'COMPLETED'},'r1'),false)
+})
+test('only a confirmed missing session is recreated; network errors and abort preserve ownership',async()=>{
+ const {ApiError}=await import('../src/api.ts');let created=0
+ const create=async()=>{created++;return 'new'}
+ assert.equal(await recoverSession('expired',async()=>{throw new ApiError('expired',404)},create),'new')
+ assert.equal(await recoverSession('valid',async()=>({id:'valid'}),create),'valid')
+ await assert.rejects(()=>recoverSession('s1',async()=>{throw Error('offline')},create),/offline/)
+ await assert.rejects(()=>recoverSession('s1',async()=>{throw new DOMException('aborted','AbortError')},create))
+ assert.equal(created,1)
+})
 test('a stop is acknowledged only for the same terminal run',()=>{
  assert.equal(confirmedStop({runId:'r1',status:'ACTION_PENDING'},'r1'),false)
  assert.equal(confirmedStop({runId:'r2',status:'STOPPED'},'r1'),false)

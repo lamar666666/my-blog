@@ -1,4 +1,4 @@
-﻿param([string]$ApiBase='http://127.0.0.1:5173/api',[switch]$UpdateExisting)
+param([string]$ApiBase='http://127.0.0.1:5173/api',[switch]$UpdateExisting,[string]$Manifest='articles.json',[switch]$DryRun)
 $ErrorActionPreference='Stop'
 $taskRoot=Split-Path $PSScriptRoot -Parent
 $taskApi=$ApiBase.TrimEnd('/')
@@ -9,9 +9,10 @@ $taskEnv=Join-Path $taskRoot '.env'
 if(Test-Path -LiteralPath $taskEnv){Get-Content -LiteralPath $taskEnv|ForEach-Object{if($_ -match '^([A-Z_]+)=(.*)$'){$taskVars[$matches[1]]=$matches[2]}}}
 $taskUsername=if($env:ADMIN_USERNAME){$env:ADMIN_USERNAME}else{$taskVars['ADMIN_USERNAME']}
 $taskPassword=if($env:ADMIN_PASSWORD){$env:ADMIN_PASSWORD}else{$taskVars['ADMIN_PASSWORD']}
-if(!$taskUsername -or !$taskPassword){throw '请在 .env 或环境变量中设置管理员凭据。'}
+
 $taskContentRoot=Join-Path $taskRoot 'content/curated'
-$taskArticles=Get-Content -LiteralPath (Join-Path $taskContentRoot 'articles.json') -Raw|ConvertFrom-Json
+if($Manifest -notmatch '^[a-z0-9-]+\.json$'){throw 'Invalid content manifest filename.'}
+$taskArticles=Get-Content -LiteralPath (Join-Path $taskContentRoot $Manifest) -Raw|ConvertFrom-Json
 # Validate the entire batch before publishing anything.
 $taskInputs=@()
 $taskBatchSlugs=[Collections.Generic.HashSet[string]]::new()
@@ -22,6 +23,8 @@ foreach($taskArticle in $taskArticles){
   if([string]::IsNullOrWhiteSpace($taskBody) -or $taskBody.Length -gt 200000){throw '正文为空或超出限制。'}
   $taskInputs+=@{title=$taskArticle.title;slug=$taskArticle.slug;excerpt=$taskArticle.excerpt;content=$taskBody;category=$taskArticle.category;tags=$taskArticle.tags;cover=$taskArticle.cover;published=$true;featured=[bool]$taskArticle.featured}
 }
+if($DryRun){Write-Host ('Validated articles: '+$taskInputs.Count);return}
+if(!$taskUsername -or !$taskPassword){throw 'Administrator credentials are required.'}
 $taskToken=Invoke-RestMethod "$taskApi/auth/csrf" -SessionVariable taskSession -TimeoutSec 20
 $taskHeaders=@{};$taskHeaders[$taskToken.headerName]=$taskToken.token
 $taskAuthenticated=$false;$taskCreated=0;$taskSkipped=0;$taskUpdated=0

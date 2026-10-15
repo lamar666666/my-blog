@@ -15,6 +15,9 @@ public final class RetrievalEvidence {
     private static final Set<String> HAN_STOP=Set.of("如何","怎么","什么","为什么","哪些","是否","可以","这个","那个","这些","那些","前者","后者","继续","问题","技术","相关","文章","资料","本站","博客","解释","一下","帮我","告诉","说明","实现","使用","处理","支持","的是","的吗","有什么","我想","知道","设置","区别","优点","缺点");
     public static Check check(String query,String original,List<AiService.Related> sources) {
         if(sources.isEmpty())return new Check(false,List.of(),"no_sources");
+        if(dev.island.ai.SiteKnowledge.asksAssistantIdentity(original)
+            &&sources.stream().anyMatch(s->s.slug().equals("site-assistant")&&s.path().equals("/")))
+            return new Check(true,List.of(),"public_assistant_capabilities");
         String material=normalize(String.join(" ",sources.stream().map(s->s.title()+" "+s.excerpt()).toList()));
         String required=original.replaceAll("(?:不是|不要|别讲|不讲|而不是|不需要)\\s*[A-Za-z][A-Za-z0-9.+#-]{2,}","");
         LinkedHashSet<String> missing=new LinkedHashSet<>();var matcher=LATIN.matcher(query+" "+required);

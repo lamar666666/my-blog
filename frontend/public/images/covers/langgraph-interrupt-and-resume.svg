@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-labelledby="title desc">
+  <title id="title">LangGraph interrupt and resume</title><desc id="desc">A paused review card holds a versioned plan between preparation and execution.</desc>
+  <rect width="1200" height="720" fill="#f0f6ee"/><circle cx="969" cy="490" r="247" fill="#d9ebdc"/><circle cx="971" cy="490" r="207" fill="none" stroke="#c4dfc9" stroke-width="2"/>
+  <g font-family="Arial,sans-serif" fill="#294d3d"><text x="84" y="100" font-size="18" letter-spacing="5">LANGGRAPH / 03</text><text x="84" y="165" font-size="47" font-weight="700">Interrupt &amp; Resume</text><text x="86" y="207" font-size="21" fill="#688773">Review a plan. Resume with intent.</text></g>
+  <path d="M172 455H1019" stroke="#80a98e" stroke-width="5" fill="none"/>
+  <g fill="#fbfdf7" stroke="#9cbea5" stroke-width="2"><rect x="91" y="394" width="182" height="123" rx="20"/><rect x="881" y="394" width="220" height="123" rx="20"/><rect x="400" y="280" width="351" height="326" rx="28"/></g>
+  <rect x="429" y="310" width="50" height="50" rx="12" fill="#d7e9dc"/><g stroke="#477256" stroke-width="6" stroke-linecap="round"><path d="M448 325V345M459 325V345"/></g>
+  <g font-family="Arial,sans-serif" fill="#2b533e"><text x="505" y="344" font-size="26" font-weight="700">REVIEW</text><text x="430" y="401" font-size="20">operation_id: op-1</text><text x="430" y="438" font-size="20">expected_version: 3</text><text x="430" y="476" font-size="18" fill="#688773">Saved plan / pending input</text></g>
+  <rect x="430" y="519" width="135" height="51" rx="12" fill="#c2dfcc"/><rect x="581" y="519" width="139" height="51" rx="12" fill="#edf4ec" stroke="#abc9b2"/>
+  <g font-family="Arial,sans-serif" text-anchor="middle" fill="#345941"><text x="182" y="460" font-size="22">PREPARE</text><text x="991" y="460" font-size="22">EXECUTE</text><text x="497" y="551" font-size="18">Approve</text><text x="650" y="551" font-size="18">Reject</text><text x="572" y="663" font-size="18" letter-spacing="2">REPLAY-SAFE / VERSION-CHECKED</text></g>
+</svg>

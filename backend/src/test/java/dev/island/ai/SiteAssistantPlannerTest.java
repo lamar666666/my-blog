@@ -6,11 +6,72 @@ import dev.island.article.Article;
 import dev.island.article.ArticleMapper;
 import dev.island.comment.CommentMapper;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 class SiteAssistantPlannerTest {
+    @Test void initialGoalAllowsNavigationPrerequisiteButRejectsUnrelatedEffect() {
+        var ai=mock(AiService.class);var mapper=mock(ArticleMapper.class);when(mapper.selectList(any())).thenReturn(List.of());
+        var p=new SiteAssistantPlanner(ai,mapper,mock(CommentMapper.class),new ObjectMapper());
+        var input=new AiController.Turn(List.of(new AiController.Message("user","打开页面后复制文章链接")),null);
+        String prefix="{\"intent\":\"actions\",\"actions\":[";
+        String suffix="],\"message\":\"\",\"subgoals\":[{\"title\":\"复制文章链接\",\"tool\":\"copy_article_link\"}]}";
+        when(ai.structuredCompletion(any())).thenReturn(prefix+"{\"type\":\"open_page\",\"path\":\"/articles\"}"+suffix);
+        assertEquals("open_page",p.planGraph(input,"ip","{\"steps\":0,\"decisions\":0}").actions().getFirst().get("type"));
+        reset(ai);when(ai.structuredCompletion(any())).thenReturn(prefix+"{\"type\":\"set_theme\",\"theme\":\"dark\"}"+suffix);
+        assertThrows(ResponseStatusException.class,()->p.planGraph(input,"ip","{\"steps\":0,\"decisions\":0}"));
+        verify(ai,times(2)).structuredCompletion(any());
+    }
+    @Test void firstGraphActionRequiresPlanAndRepairsJsonAndNativeOnce() {
+        var json=new ObjectMapper();
+        String raw="{\"intent\":\"actions\",\"actions\":[{\"type\":\"set_theme\",\"theme\":\"dark\"}],\"message\":\"\"}";
+        var nativeCall=Map.of("tool_calls",List.of(Map.of("type","function","function",Map.of("name","set_theme","arguments","{\"theme\":\"dark\"}"))));
+        for(String missing:List.of(raw,new AssistantModelProtocol(json).structured(nativeCall,true))) {
+            var ai=mock(AiService.class);var mapper=mock(ArticleMapper.class);when(mapper.selectList(any())).thenReturn(List.of());
+            String planned=raw.substring(0,raw.length()-1)+",\"subgoals\":[{\"title\":\"切换深色\",\"tool\":\"set_theme\"}]}";
+            when(ai.structuredCompletion(any())).thenReturn(missing,planned);
+            var p=new SiteAssistantPlanner(ai,mapper,mock(CommentMapper.class),json);
+            var input=new AiController.Turn(List.of(new AiController.Message("user","切换深色")),null);
+            assertEquals(1,p.planGraph(input,"ip","{\"steps\":0,\"decisions\":0}").subgoals().size());
+            verify(ai,times(2)).structuredCompletion(any());
+            reset(ai);when(ai.structuredCompletion(any())).thenReturn(missing);
+            assertThrows(ResponseStatusException.class,()->p.planGraph(input,"ip","{\"steps\":0,\"decisions\":0}"));
+            verify(ai,times(2)).structuredCompletion(any());
+            reset(ai);when(ai.structuredCompletion(any())).thenReturn(missing);
+            assertTrue(p.planGraph(input,"ip","{\"steps\":1,\"decisions\":1}").subgoals().isEmpty());
+            verify(ai,times(1)).structuredCompletion(any());
+            assertTrue(p.plan(input,"ip").subgoals().isEmpty());
+        }
+    }
+    @Test void acceptsBoundedToolSubgoalsButRejectsModelOwnedCompletion() {
+        var p=new SiteAssistantPlanner(mock(AiService.class),mock(ArticleMapper.class),mock(CommentMapper.class),new ObjectMapper());
+        String raw="{\"intent\":\"actions\",\"actions\":[{\"type\":\"search\",\"query\":\"topic\"}],\"message\":\"\",\"subgoals\":[{\"title\":\"搜索文章\",\"tool\":\"search\"},{\"title\":\"复制链接\",\"tool\":\"copy_article_link\"}]}";
+        assertDoesNotThrow(()->p.validate(raw,List.of(),null));
+        assertThrows(ResponseStatusException.class,()->p.validate(raw.replace("[{\"type\":\"search\",\"query\":\"topic\"}]","[]"),List.of(),null));
+        assertThrows(ResponseStatusException.class,()->p.validate(raw.replace("\"tool\":\"search\"","\"tool\":\"search\",\"status\":\"COMPLETED\""),List.of(),null));
+        assertThrows(ResponseStatusException.class,()->p.validate(raw.replace("copy_article_link","arbitrary_tool"),List.of(),null));
+    }
+    @Test void explicitSearchRoutesAnyTopicWithoutBeingReinterpretedAsAnExplanation() {
+        var ai=mock(AiService.class);var mapper=mock(ArticleMapper.class);
+        when(mapper.selectList(any())).thenReturn(List.of());
+        var p=new SiteAssistantPlanner(ai,mapper,mock(CommentMapper.class),new ObjectMapper());
+        for(String query:List.of("vue","Java 线程池","RAG 检索实践")) {
+            var turn=p.planGraph(new AiController.Turn(List.of(new AiController.Message("user","帮我搜索 "+query)),null),"ip","{\"steps\":0,\"completed\":[]}");
+            assertEquals("actions",turn.intent());assertEquals(List.of(Map.of("type","search","query",query)),turn.actions());
+        }
+        verify(ai,never()).structuredCompletion(any());
+    }
+    @Test void searchingFollowupAfterReceiptAndSearchConceptQuestionsRemainModelPlanned() {
+        var ai=mock(AiService.class);var mapper=mock(ArticleMapper.class);when(mapper.selectList(any())).thenReturn(List.of());
+        when(ai.structuredCompletion(any())).thenReturn("{\"intent\":\"answer\",\"actions\":[],\"message\":\"\",\"retrievalQuery\":\"搜索算法\"}");
+        var p=new SiteAssistantPlanner(ai,mapper,mock(CommentMapper.class),new ObjectMapper());
+        for(String text:List.of("搜索算法是什么","搜索 Vue，然后打开第一篇","如何搜索 Vue"))
+            assertEquals("answer",p.planGraph(new AiController.Turn(List.of(new AiController.Message("user",text)),null),"ip","{\"steps\":0,\"completed\":[]}").intent());
+        p.planGraph(new AiController.Turn(List.of(new AiController.Message("user","搜索 vue")),null),"ip","{\"steps\":1,\"completed\":[{}]}");
+        verify(ai,times(4)).structuredCompletion(any());
+    }
     final SiteAssistantPlanner planner = new SiteAssistantPlanner(mock(AiService.class), mock(ArticleMapper.class), mock(CommentMapper.class), new ObjectMapper());
     Article article(String slug, boolean published) {
         Article a = new Article(); a.id=1L; a.slug=slug; a.title="Title "+slug;a.content="Body "+slug;a.excerpt="Summary";a.published=published; a.category="AI"; a.tags="Java, RAG"; return a;
@@ -155,7 +216,7 @@ class SiteAssistantPlannerTest {
         } finally {logger.detachAppender(appender);appender.stop();}
     }
     @Test void browsePromptProvidesExactCatalogExamplesAndOmitsUnusedFilters() {
-        var ai=mock(AiService.class);var mapper=mock(ArticleMapper.class);Article rag=article("rag-practice",true);rag.category="AI 应用";rag.title="RAG 检索实践";
+        var ai=mock(AiService.class);var mapper=mock(ArticleMapper.class);Article rag=article("rag-practice",true);rag.category="AI 应用";rag.title="RAG 检索实践";rag.tags="RAG, Java";
         when(mapper.selectList(any())).thenReturn(List.of(rag));
         when(ai.structuredCompletion(anyList())).thenReturn(reply("actions","[{\"type\":\"browse_articles\",\"category\":\"AI 应用\",\"tag\":\"RAG\"},{\"type\":\"open_article\",\"slug\":\"rag-practice\"}]"));
         var real=new SiteAssistantPlanner(ai,mapper,mock(CommentMapper.class),new ObjectMapper());

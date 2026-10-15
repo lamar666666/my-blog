@@ -21,10 +21,21 @@ public class GraphTraceController {
     private final ArticleMapper articles;
     private final RetrievalService retrieval;
     public GraphTraceController(JdbcTemplate jdbc,ObjectMapper json,ArticleMapper articles,RetrievalService retrieval){this.jdbc=jdbc;this.json=json;this.articles=articles;this.retrieval=retrieval;}
+    private dev.island.embedding.IndexJobQueue indexJobs;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setIndexJobs(dev.island.embedding.IndexJobQueue indexJobs) { this.indexJobs=indexJobs; }
+    @GetMapping("/index-jobs") public Map<String,Object> indexJobs() {
+        var result=new java.util.LinkedHashMap<String,Object>(indexJobs.overview());
+        result.put("embedding",retrieval.embeddingStatus()); return result;
+    }
+    @PostMapping("/index-jobs/{id}/retry") public Map<String,Object> retryIndexJob(@PathVariable UUID id) {
+        if(!indexJobs.retry(id.toString())) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,"任务不是可重试的失败任务，或文章版本已变化");
+        return Map.of("id",id.toString(),"status","queued");
+    }
     @PostMapping("/reindex") public Map<String,Object> reindex() {
         if(!retrieval.enabled())throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,"向量服务尚未配置或暂时不可用");
         var published=articles.selectList(new QueryWrapper<Article>().select("id").eq("published",true));
-        for(var article:published)retrieval.reindex(article.id);
+        for(var article:published)indexJobs.enqueue(article.id,true);
         return Map.of("queued",published.size(),"status","queued");
     }
     @GetMapping("/runs") public List<Map<String,Object>> runs() {

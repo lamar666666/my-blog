@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-labelledby="title desc">
+  <title id="title">LangChain model and tool execution loop</title><desc id="desc">A model sends a structured call through a policy gate to a tool; observations return to the model.</desc>
+  <defs><pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#d9e8df" stroke-width="1"/></pattern><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#45856a"/></marker></defs>
+  <rect width="1200" height="720" fill="#edf5ee"/><rect width="1200" height="720" fill="url(#grid)"/>
+  <circle cx="1095" cy="68" r="210" fill="#d3e8d8" opacity=".55"/>
+  <g font-family="Arial,sans-serif" fill="#224b39"><text x="84" y="105" font-size="18" letter-spacing="5">LANGCHAIN / 01</text><text x="84" y="174" font-size="47" font-weight="700">Models &amp; Tools</text><text x="86" y="212" font-size="21" fill="#638573">Messages · execution · policy</text></g>
+  <g fill="none" stroke="#45856a" stroke-width="4" marker-end="url(#arrow)"><path d="M325 402H475"/><path d="M665 402H825"/><path d="M938 472V570H210V472"/></g>
+  <g stroke="#90b7a1" stroke-width="2"><rect x="92" y="325" width="233" height="150" rx="23" fill="#fffef8"/><rect x="475" y="330" width="190" height="140" rx="22" fill="#dceee1"/><rect x="825" y="325" width="233" height="150" rx="23" fill="#fffef8"/></g>
+  <g font-family="Arial,sans-serif" fill="#224b39" text-anchor="middle"><text x="208" y="388" font-size="28" font-weight="700">MODEL</text><text x="208" y="425" font-size="18">AIMessage</text><text x="570" y="389" font-size="23" font-weight="700">POLICY</text><text x="570" y="423" font-size="17">validate + authorize</text><text x="941" y="388" font-size="28" font-weight="700">TOOL</text><text x="941" y="425" font-size="18">execute</text><text x="398" y="379" font-size="16">call</text><text x="581" y="553" font-size="18">ToolMessage / observation</text></g>
+  <g fill="#c5dfcd"><circle cx="1056" cy="627" r="8"/><circle cx="1082" cy="627" r="8"/><circle cx="1108" cy="627" r="8"/></g>
+</svg>

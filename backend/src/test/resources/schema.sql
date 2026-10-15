@@ -68,3 +68,18 @@ CREATE TABLE IF NOT EXISTS assistant_trace (
   created_at BIGINT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS assistant_trace_run ON assistant_trace (run_id, created_at);
+CREATE TABLE IF NOT EXISTS article_index_job (
+  id VARCHAR(36) PRIMARY KEY,
+  article_id BIGINT NOT NULL,
+  article_version VARCHAR(64) NOT NULL,
+  status VARCHAR(20) NOT NULL,
+  attempts INT NOT NULL DEFAULT 0,
+  next_attempt_at BIGINT NOT NULL,
+  lease_until BIGINT,
+  claim_token VARCHAR(36),
+  error_code VARCHAR(80),
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL,
+  UNIQUE(article_id, article_version)
+);
+CREATE INDEX IF NOT EXISTS article_index_job_due ON article_index_job(status,next_attempt_at,lease_until);

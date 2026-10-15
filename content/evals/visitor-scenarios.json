@@ -1,0 +1,5 @@
+[
+  {"id":"search-open-first","goal":"搜索 Vue，然后打开搜索结果中的第一篇文章","expectedGoalCount":2,"expectedFinalPath":"/articles/","checkFirstCandidate":true},
+  {"id":"about-and-return","goal":"先打开关于页面，再回到文章列表","expectedGoalCount":2,"expectedFinalPath":"/articles","expectedPaths":["/about","/articles"]},
+  {"id":"projects-and-atlas","goal":"先打开项目页面，再打开岛图","expectedGoalCount":2,"expectedFinalPath":"/atlas"}
+]

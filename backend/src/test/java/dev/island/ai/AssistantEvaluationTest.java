@@ -21,7 +21,7 @@ class AssistantEvaluationTest {
         return List.of(new AiController.Message("user",c.get("message").toString()));
     }
     @Test void evaluationSpecContainsDistinctRealRequestsAndBoundedMultiTurnCases() throws Exception {
-        var cases=cases();assertEquals(33,cases.size());assertEquals(33,cases.stream().map(c->c.get("id")).distinct().count());
+        var cases=cases();assertTrue(cases.size()>=45);assertEquals(cases.size(),cases.stream().map(c->c.get("id")).distinct().count());
         for(var c:cases){var messages=messages(c);assertEquals("user",messages.getLast().role());assertTrue(messages.size()<=10);assertTrue(messages.getLast().content().length()<=500);assertTrue(c.containsKey("expectedIntent")||c.containsKey("expectedTypes")||c.containsKey("expectedNoEffects"));}
     }
     @Test @EnabledIfEnvironmentVariable(named="AI_EVAL_LIVE",matches="true")

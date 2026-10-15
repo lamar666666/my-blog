@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-labelledby="title desc">
+  <title id="title">LangGraph state and checkpoints</title><desc id="desc">Branching workflow nodes sit above a timeline of saved state snapshots.</desc>
+  <rect width="1200" height="720" fill="#edf4ec"/><path d="M790 0H1200V720H1000Z" fill="#dbead9"/>
+  <g font-family="Arial,sans-serif" fill="#234939"><text x="84" y="100" font-size="18" letter-spacing="5">LANGGRAPH / 02</text><text x="84" y="166" font-size="47" font-weight="700">State &amp; Checkpoints</text><text x="86" y="209" font-size="21" fill="#648574">Updates become inspectable progress</text></g>
+  <g fill="none" stroke="#75a38a" stroke-width="4"><path d="M225 352H380L495 300H660L775 352H957"/><path d="M380 352L495 414H660L775 352"/><path d="M218 535H980"/><path d="M225 393V535M580 453V535M957 393V535" stroke-dasharray="6 9"/></g>
+  <g fill="#fbfdf8" stroke="#7aa68b" stroke-width="3"><circle cx="225" cy="352" r="39"/><rect x="495" y="265" width="165" height="70" rx="15"/><rect x="495" y="379" width="165" height="70" rx="15"/><circle cx="957" cy="352" r="39"/></g>
+  <g font-family="Arial,sans-serif" text-anchor="middle" fill="#2c5942"><text x="225" y="360" font-size="20">IN</text><text x="578" y="309" font-size="22">node A</text><text x="578" y="422" font-size="22">node B</text><text x="957" y="360" font-size="20">OUT</text></g>
+  <g fill="#c4dfcd" stroke="#6b9a7f" stroke-width="2"><rect x="167" y="499" width="116" height="74" rx="12"/><rect x="520" y="499" width="116" height="74" rx="12"/><rect x="899" y="499" width="116" height="74" rx="12"/></g>
+  <g font-family="Arial,sans-serif" text-anchor="middle" fill="#31583f"><text x="225" y="544" font-size="23">S0</text><text x="578" y="544" font-size="23">S1</text><text x="957" y="544" font-size="23">S2</text><text x="578" y="632" font-size="18" letter-spacing="3">THREAD / SNAPSHOT / RECOVERY</text></g>
+</svg>

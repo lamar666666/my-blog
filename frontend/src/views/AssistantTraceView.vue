@@ -1,17 +1,22 @@
 <script setup lang="ts">
 import {ref,onMounted,computed} from 'vue'
 import {request} from '../api'
+import TaskProgress from '../components/TaskProgress.vue'
+import IndexJobsPanel from '../components/IndexJobsPanel.vue'
+import {taskGoals} from '../assistant/task-progress'
+import type {TaskGoal} from '../assistant/task-progress'
 interface Run {runId:string;threadId:string;updatedAt:number;events:number}
 interface Event {node:string;kind:string;createdAt:number;detail:Record<string,unknown>}
 interface Checkpoint {version:number;node:string;status:string;graphVersion:string;createdAt:number}
 const runs=ref<Run[]>([]),events=ref<Event[]>([]),checkpoints=ref<Checkpoint[]>([]),selected=ref(''),error=ref(''),loading=ref(false),indexing=ref(false),notice=ref('')
+const goals=ref<TaskGoal[]>([]),taskGoal=ref('')
 let generation=0
 const models=computed(()=>events.value.filter(e=>e.kind==='MODEL_RESULT'))
 const tokens=computed(()=>models.value.filter(e=>e.detail.usageReported).reduce((sum,e)=>sum+Number(e.detail.promptTokens||0)+Number(e.detail.completionTokens||0),0))
 const millis=computed(()=>models.value.reduce((sum,e)=>sum+Number(e.detail.elapsedMs||0),0))
 const time=(value:number)=>new Date(value).toLocaleString('zh-CN',{hour12:false})
 async function load(){loading.value=true;error.value='';try{runs.value=await request<Run[]>('/admin/ai/graph/runs');if(runs.value.length)await inspect(runs.value[0]!.runId)}catch(e){error.value=(e as Error).message}finally{loading.value=false}}
-async function inspect(id:string){const current=++generation;selected.value=id;error.value='';try{const [trace,history]=await Promise.all([request<Event[]>('/admin/ai/graph/runs/'+id+'/trace'),request<Checkpoint[]>('/admin/ai/graph/runs/'+id+'/checkpoints')]);if(current===generation){events.value=trace;checkpoints.value=history}}catch(e){if(current===generation)error.value=(e as Error).message}}
+async function inspect(id:string){const current=++generation;selected.value=id;error.value='';try{const [trace,history,progress]=await Promise.all([request<Event[]>('/admin/ai/graph/runs/'+id+'/trace'),request<Checkpoint[]>('/admin/ai/graph/runs/'+id+'/checkpoints'),request<{taskGoals:unknown;goal?:string}>('/admin/ai/graph/runs/'+id+'/progress')]);if(current===generation){events.value=trace;checkpoints.value=history;goals.value=taskGoals(progress.taskGoals);taskGoal.value=progress.goal||''}}catch(e){if(current===generation)error.value=(e as Error).message}}
 onMounted(load)
 async function reindex(){indexing.value=true;error.value='';notice.value='';try{const result=await request<{queued:number}>('/admin/ai/graph/reindex',{method:'POST',body:'{}'});notice.value=`已提交 ${result.queued} 篇文章的向量重建任务；生成成功后会替换旧索引。`}catch(e){error.value=(e as Error).message}finally{indexing.value=false}}
 </script>
@@ -24,10 +29,11 @@ async function reindex(){indexing.value=true;error.value='';notice.value='';try{
   <div v-else class="trace-layout">
    <aside class="panel trace-runs"><button v-for="run in runs" :key="run.runId" :class="{active:selected===run.runId}" @click="inspect(run.runId)"><strong>{{ time(run.updatedAt) }}</strong><span>{{ run.runId.slice(0,8) }} · {{ run.events }} 条事件</span></button></aside>
    <section class="trace-detail"><div class="panel trace-summary"><span>模型调用 <strong>{{ models.length }}</strong></span><span>累计模型耗时 <strong>{{ (millis/1000).toFixed(2) }} 秒</strong></span><span>已报告 Token <strong>{{ tokens }}</strong></span><small>提供方未返回用量时不计入 Token 总数。</small></div>
-    <h2>执行时间线</h2><ol class="trace-events"><li v-for="(event,index) in events" :key="index"><div><strong>{{ event.node }}</strong><span>{{ event.kind }}</span><time>{{ time(event.createdAt) }}</time></div><pre>{{ JSON.stringify(event.detail,null,2) }}</pre></li></ol>
+    <p v-if="taskGoal" class="muted">目标：{{ taskGoal }}</p><TaskProgress :goals="goals" :active="true"/><h2>执行时间线</h2><ol class="trace-events"><li v-for="(event,index) in events" :key="index"><div><strong>{{ event.node }}</strong><span>{{ event.kind }}</span><time>{{ time(event.createdAt) }}</time></div><pre>{{ JSON.stringify(event.detail,null,2) }}</pre></li></ol>
     <h2>检查点</h2><ul class="trace-checkpoints"><li v-for="point in checkpoints" :key="point.version">版本 {{ point.version }} · {{ point.node }} · {{ point.status }} · {{ point.graphVersion }}</li></ul>
    </section>
   </div>
+  <IndexJobsPanel/>
  </main>
 </template>
 <style scoped>

@@ -29,7 +29,7 @@ public class AssistantGraph {
     private static final Set<String> TERMINAL = Set.of("IDLE","CLARIFY","COMPLETED","STOPPED","FAILED");
 
     private static final StateSchema SCHEMA = new StateSchema(Map.ofEntries(
-        Map.entry("goal", StateSchema.replace()), Map.entry("mode", StateSchema.replace()),
+        Map.entry("taskGoals", StateSchema.replace()), Map.entry("goal", StateSchema.replace()), Map.entry("mode", StateSchema.replace()),
         Map.entry("address", StateSchema.replace()), Map.entry("message", StateSchema.replace()),
         Map.entry("options", StateSchema.replace()), Map.entry("command", StateSchema.replace()),
         Map.entry("nextAction", StateSchema.replace()), Map.entry("decision", StateSchema.replace()),
@@ -98,7 +98,7 @@ public class AssistantGraph {
         var compact=memory.compact(s.summary,history);s.summary=compact.summary();history=new ArrayList<>(compact.recentMessages());
         ai.validateTurnChat(memory.messages(s.summary,history), address);
         s.runId = runId; s.goal = message.trim(); s.mode = mode; s.observation = safe; s.messages = history;
-        s.steps = 0; s.decisions = 0; s.retries = 0; s.results = new ArrayList<>(); s.command = null;
+        s.taskGoals = new ArrayList<>(); s.steps = 0; s.decisions = 0; s.retries = 0; s.results = new ArrayList<>(); s.command = null;
         s.options = List.of(); s.sources = List.of(); s.answerMessages = new ArrayList<>();
         s.status = "PLANNING"; s.node = "ROUTE"; s.message = "正在理解请求";
         s.graphVersion=GraphState.CURRENT_GRAPH_VERSION;s.modelCalls=0;s.reportedTokens=0;s.modelMillis=0;
@@ -191,6 +191,13 @@ public class AssistantGraph {
 
     private Object route(Map<String, Object> s, NodeContext ctx) {
         String mode = Objects.toString(s.get("mode"), "auto");
+        String searchQuery=SiteAssistantPlanner.explicitSearchQuery(Objects.toString(s.get("goal"),""));
+        var completed=results(s);
+        if(searchQuery!=null&&completed.size()==1&&completed.getFirst().success()
+            &&completed.getFirst().action().equals(Map.of("type","search","query",searchQuery))) {
+            String text="已搜索「"+searchQuery+"」，结果已显示在文章列表。";
+            return Command.go(StateGraph.END,Map.of("decision","finish","outcome","COMPLETED","message",text,"messages",List.of(assistant(text))));
+        }
         int decisions = (int) s.getOrDefault("decisions", 0) + 1;
         var upd = new LinkedHashMap<String, Object>();
         upd.put("decisions", decisions);
@@ -201,9 +208,37 @@ public class AssistantGraph {
         }
         var obs = (GraphState.Observation) s.get("observation");
         var turn = GraphTelemetry.modelWithRetry(()->planner.planGraph(new AiController.Turn(messages(s), obs == null ? null : obs.page()), address(s), graphContext(s)));
+        Map<String,String> blocked = null;
+        if (!turn.actions().isEmpty() && blockedAction(s, turn.actions().getFirst())) {
+            blocked = turn.actions().getFirst();
+            if (decisions >= 10 || num(s,"steps") >= 8) return blockedResult(s, blocked, upd);
+            upd.put("decisions", ++decisions);
+            String context = graphContext(s, blocked);
+            turn = GraphTelemetry.modelWithRetry(()->planner.planGraph(new AiController.Turn(messages(s), obs == null ? null : obs.page()), address(s), context));
+            if ((!turn.actions().isEmpty() && blockedAction(s, turn.actions().getFirst()))
+                || turn.conversationReply()!=null || turn.intent().equals("actions") && turn.actions().isEmpty())
+                return blockedResult(s, blocked, upd);
+        }
+        if(num(s,"steps")==0&&num(s,"decisions")==0&&turn.subgoals()!=null&&!turn.subgoals().isEmpty()) {
+            upd.put("taskGoals",turn.subgoals().stream().map(g->new GraphState.TaskGoal(UUID.randomUUID().toString(),g.title(),g.tool(),"PENDING",null)).toList());
+        }
+        if((turn.conversationReply()!=null||turn.intent().equals("answer")||turn.intent().equals("actions")&&turn.actions().isEmpty())
+                &&goals(s).stream().anyMatch(g->!g.status().equals("COMPLETED"))) {
+            String text="未完成："+String.join("；",goals(s).stream().filter(g->!g.status().equals("COMPLETED"))
+                .map(g->g.title()+(g.error()==null||g.error().isBlank()?"":"（"+g.error()+"）")).toList())+"。请调整目标或重新发起。";
+            upd.put("outcome","FAILED");upd.put("message",text);upd.put("messages",List.of(assistant(text)));
+            return Command.go(StateGraph.END,upd);
+        }
         GraphTelemetry.event("PLAN",Map.of("intent",turn.intent(),"actions",turn.actions().stream().map(action->{
             var safe=new LinkedHashMap<String,String>(action);safe.remove("content");safe.remove("nickname");return safe;
         }).toList()));
+        if ((turn.conversationReply()!=null || turn.intent().equals("answer")
+            || turn.intent().equals("actions") && turn.actions().isEmpty()) && !unresolvedFailures(s).isEmpty()) {
+            String text = failureSummary(s);
+            upd.put("decision","finish"); upd.put("outcome","FAILED"); upd.put("message",text);
+            upd.put("messages",List.of(assistant(text)));
+            return Command.go(StateGraph.END,upd);
+        }
         if(turn.conversationReply()!=null) {
             upd.put("outcome","COMPLETED");upd.put("message",turn.conversationReply());
             upd.put("messages",List.of(assistant(turn.conversationReply())));
@@ -244,13 +279,12 @@ public class AssistantGraph {
         if (steps >= 8) return Command.go(StateGraph.END, Map.of("outcome", "FAILED",
             "message", "任务已达到8步上限，请分开操作", "messages", List.of(assistant("任务已达到8步上限，请分开操作"))));
         @SuppressWarnings("unchecked") Map<String, String> action = (Map<String, String>) s.get("nextAction");
-        List<GraphState.Result> results = results(s);
-        long repeat = results.stream().filter(r -> r.action().equals(action)).count();
-        if (repeat >= 2 || results.stream().anyMatch(r -> r.success() && r.action().equals(action)))
-            return Command.go(StateGraph.END, Map.of("outcome", "CLARIFY",
-                "message", "该操作已经执行过，请说明接下来希望做什么", "messages", List.of(assistant("该操作已经执行过，请说明接下来希望做什么"))));
+        if (blockedAction(s, action)) return blockedResult(s, action, new LinkedHashMap<>());
         var upd = new LinkedHashMap<String, Object>();
-        upd.put("command", new GraphState.Command(UUID.randomUUID().toString(), action));
+        var current=goals(s).stream().filter(g->!g.status().equals("COMPLETED")).findFirst().orElse(null);
+        String goalId=current!=null&&current.tool().equals(action.get("type"))?current.id():null;
+        upd.put("command", new GraphState.Command(UUID.randomUUID().toString(), action,goalId));
+        if(goalId!=null)upd.put("taskGoals",goalStatus(goals(s),goalId,"RUNNING",null));
         upd.put("steps", steps + 1); upd.put("message", "等待执行第 " + (steps + 1) + " 步");
         return upd;
     }
@@ -263,6 +297,7 @@ public class AssistantGraph {
         var upd = new LinkedHashMap<String, Object>();
         upd.put("results", List.of(new GraphState.Result((String) receipt.get("commandId"), command.action(), success,
             Objects.toString(receipt.get("error"), ""), (GraphState.Observation) receipt.get("observation"))));
+        if(command.goalId()!=null)upd.put("taskGoals",goalStatus(goals(s),command.goalId(),success?"COMPLETED":"FAILED",success?null:Objects.toString(receipt.get("error"),"")));
         upd.put("command", null); upd.put("observation", receipt.get("observation")); upd.put("retries", retries);
         if (!success && retries > 2) {
             upd.put("outcome", "FAILED"); upd.put("message", "连续操作失败，请手动检查页面后重新发起");
@@ -291,7 +326,7 @@ public class AssistantGraph {
 
     private Map<String, Object> seed(GraphState s, String address) {
         var m = new HashMap<String, Object>();
-        m.put("goal", s.goal); m.put("mode", s.mode); m.put("address", address);
+        m.put("taskGoals", new ArrayList<>(s.taskGoals)); m.put("goal", s.goal); m.put("mode", s.mode); m.put("address", address);
         m.put("message", s.message); m.put("options", new ArrayList<>(s.options));
         m.put("messages", new ArrayList<>(s.messages)); m.put("answerMessages", new ArrayList<>(s.answerMessages));
         m.put("results", new ArrayList<>(s.results)); m.put("sources", new ArrayList<>(s.sources));
@@ -333,6 +368,7 @@ public class AssistantGraph {
         try{save(s,owner);return s;}catch(ResponseStatusException e){if(e.getStatusCode().value()==409)return get(s.id,owner);throw e;}
     }
     private void hydrate(GraphState s,Map<String,Object> m,String summaryBeforeDrive) {
+        s.taskGoals = new ArrayList<>(typedList(m,"taskGoals"));
         s.message = Objects.toString(m.get("message"), ""); s.options = typedList(m, "options");
         s.command = (GraphState.Command) m.get("command"); s.results = new ArrayList<>(typedList(m, "results"));
         s.observation = (GraphState.Observation) m.get("observation");
@@ -359,11 +395,70 @@ public class AssistantGraph {
     }
     @SuppressWarnings("unchecked") private List<GraphState.Result> results(Map<String, Object> s) { return (List<GraphState.Result>) s.getOrDefault("results", List.of()); }
     @SuppressWarnings("unchecked") private <T> List<T> typedList(Map<String, Object> m, String key) { var v = m.get(key); return v == null ? List.of() : (List<T>) v; }
+    private List<GraphState.TaskGoal> goals(Map<String,Object> state){return typedList(state,"taskGoals");}
+    private List<GraphState.TaskGoal> goalStatus(List<GraphState.TaskGoal> goals,String id,String status,String error) {
+        return goals.stream().map(g->g.id().equals(id)?new GraphState.TaskGoal(g.id(),g.title(),g.tool(),status,error):g).toList();
+    }
     private String address(Map<String, Object> s) { return Objects.toString(s.get("address"), ""); }
     private int num(Map<String, Object> m, String key) { var v = m.get(key); return v instanceof Number n ? n.intValue() : 0; }
     private String graphContext(Map<String, Object> s) {
-        return json.writeValueAsString(Map.of("goal", Objects.toString(s.get("goal"), ""),"mode",Objects.toString(s.get("mode"),"auto"), "completed", results(s),
-            "observation", s.getOrDefault("observation", Map.of()), "steps", s.getOrDefault("steps", 0)));
+        return graphContext(s,null);
+    }
+    private String graphContext(Map<String, Object> s, Map<String,String> blocked) {
+        var context = new LinkedHashMap<String,Object>();
+        context.put("goal",Objects.toString(s.get("goal"),"")); context.put("mode",Objects.toString(s.get("mode"),"auto"));
+        context.put("taskGoals",goals(s));
+        context.put("receipts",results(s));
+        context.put("completed",results(s).stream().filter(GraphState.Result::success).toList());
+        context.put("unresolvedFailures",unresolvedFailures(s));
+        context.put("observation",s.getOrDefault("observation",Map.of())); context.put("steps",num(s,"steps"));
+        context.put("remainingSteps",Math.max(0,8-num(s,"steps")));
+        context.put("remainingDecisions",Math.max(0,10-num(s,"decisions")-(blocked==null?1:2)));
+        if(blocked!=null) {
+            context.put("blockedAction",blocked);
+            context.put("replanReason","该动作已有实际回执，不能重复执行。请找出原目标尚未处理的具体事项；无法确定时提出具体澄清问题。");
+        }
+        return json.writeValueAsString(context);
+    }
+    private boolean blockedAction(Map<String,Object> state, Map<String,String> action) {
+        var ledger=results(state);
+        var matching=ledger.stream().filter(r->r.action().equals(action)).toList();
+        if(matching.isEmpty())return false;
+        // Confirmation-dependent effects are never automatically replayed, even after a failed receipt.
+        if(!readOnly(action)&&!AssistantToolRegistry.get(action.get("type")).confirmation().equals("none"))return true;
+        if(matching.stream().filter(r->!r.success()).count()>=2)return true;
+        if(matching.stream().noneMatch(GraphState.Result::success))return false;
+        // A -> B -> A is a fresh visit. Repeating the currently completed A is a stalled plan.
+        return !readOnly(action)||ledger.getLast().action().equals(action)||!ledger.getLast().success();
+    }
+    private boolean readOnly(Map<String,String> action) {
+        return Set.of("search","browse_articles","open_article","open_page","locate_heading","scroll_to","show_comments","atlas_article").contains(action.get("type"))
+            || action.get("type").equals("open_project")&&"details".equals(action.get("destination"));
+    }
+    private Object blockedResult(Map<String,Object> state,Map<String,String> action,Map<String,Object> update) {
+        String text="已阻止重复操作："+actionSummary(action)+"。原目标「"+Objects.toString(state.get("goal"),"")
+            +"」的剩余事项尚未确认；请补充尚待处理的目标或具体对象。";
+        if(!unresolvedFailures(state).isEmpty())text=failureSummary(state)+" "+text;
+        update.put("outcome","CLARIFY"); update.put("message",text); update.put("options",List.of());
+        update.put("messages",List.of(assistant(text)));
+        return Command.go(StateGraph.END,update);
+    }
+    private List<GraphState.Result> unresolvedFailures(Map<String,Object> state) {
+        var latest=new LinkedHashMap<Map<String,String>,GraphState.Result>();
+        results(state).forEach(result->latest.put(result.action(),result));
+        return latest.values().stream().filter(result->!result.success()).toList();
+    }
+    private String failureSummary(Map<String,Object> state) {
+        String confirmed=String.join("；",results(state).stream().filter(GraphState.Result::success)
+            .map(result->actionSummary(result.action())).distinct().toList());
+        String failed=String.join("；",unresolvedFailures(state).stream().map(result->actionSummary(result.action())
+            +(result.error().isBlank()?"":"（"+result.error()+"）")).toList());
+        return (confirmed.isEmpty()?"":"已确认："+confirmed+"。")+"未完成："+failed+"。请检查页面后重试或调整目标。";
+    }
+    private String actionSummary(Map<String,String> action) {
+        String target=java.util.stream.Stream.of("query","slug","path","text","project","game","theme")
+            .map(action::get).filter(Objects::nonNull).findFirst().orElse("");
+        return AssistantToolRegistry.get(action.get("type")).description()+(target.isBlank()?"":"「"+target+"」");
     }
     private List<AiController.Message> bounded(List<AiController.Message> messages) {
         List<AiController.Message> result = new ArrayList<>(); int chars = 0;

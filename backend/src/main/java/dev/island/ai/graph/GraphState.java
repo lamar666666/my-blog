@@ -9,7 +9,10 @@ import java.util.Map;
 public class GraphState {
     public record Candidate(String slug,String title) {}
     public record Observation(AiController.Page page,List<Candidate> candidates,List<String> headings,String theme) {}
-    public record Command(String id,Map<String,String> action) {}
+    public record TaskGoal(String id,String title,String tool,String status,String error) {}
+    public record Command(String id,Map<String,String> action,String goalId) {
+        public Command(String id,Map<String,String> action){this(id,action,null);}
+    }
     public record Result(String commandId,Map<String,String> action,boolean success,String error,Observation observation) {}
     public String id,runId;
     public long version;
@@ -23,6 +26,7 @@ public class GraphState {
     public Observation observation;
     public Command command;
     public List<AiController.Message> messages=new ArrayList<>(),answerMessages=new ArrayList<>();
+    public List<TaskGoal> taskGoals=new ArrayList<>();
     public List<Result> results=new ArrayList<>();
     public List<Map<String,String>> options=List.of();
     public List<AiService.Related> sources=List.of();

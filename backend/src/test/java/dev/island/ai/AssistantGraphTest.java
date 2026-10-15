@@ -17,6 +17,148 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 class AssistantGraphTest {
+    static SiteAssistantPlanner.Turn action(Map<String,String> value) {
+        return new SiteAssistantPlanner.Turn("actions",List.of(value),"",List.of());
+    }
+    GraphState accept(String id, GraphState state, boolean success) {
+        graph.claim(id,"owner","progress",state.command.id());
+        return graph.receipt(id,"owner","progress",state.command.id(),success,success?null:"目标不存在",obs(),"ip");
+    }
+    @Test void completedPlansResetForNewRunAndLaterModelCannotReplaceGoals() {
+        var initial=new SiteAssistantPlanner.Turn("actions",List.of(Map.of("type","search","query","a")),"",List.of(),null,List.of(new SiteAssistantPlanner.Subgoal("查找文章","search"),new SiteAssistantPlanner.Subgoal("切换主题","set_theme")));
+        var later=new SiteAssistantPlanner.Turn("actions",List.of(Map.of("type","set_theme","theme","dark")),"",List.of(),null,List.of(new SiteAssistantPlanner.Subgoal("伪造新目标","open_page")));
+        when(planner.planGraph(any(),any(),any())).thenReturn(initial,later,done(),done());
+        var id=session();var state=graph.start(id,"owner","progress","查找文章并切换主题","auto",obs(),"ip");
+        state=accept(id,state,true);assertEquals("切换主题",state.taskGoals.getLast().title());
+        state=accept(id,state,true);assertEquals("COMPLETED",state.status);
+        assertTrue(state.taskGoals.stream().allMatch(g->g.status().equals("COMPLETED")));
+        state=graph.start(id,"owner","new-run","新任务","auto",obs(),"ip");assertTrue(state.taskGoals.isEmpty());
+    }
+    @Test void failedGoalPreservesErrorAndModelFinishCannotEraseIt() {
+        var plan=new SiteAssistantPlanner.Turn("actions",List.of(Map.of("type","search","query","a")),"",List.of(),null,List.of(new SiteAssistantPlanner.Subgoal("查询资料","search")));
+        when(planner.planGraph(any(),any(),any())).thenReturn(plan,done());
+        var id=session();var state=graph.start(id,"owner","progress","查询资料","auto",obs(),"ip");
+        state=accept(id,state,false);assertEquals("FAILED",state.status);
+        assertEquals("FAILED",state.taskGoals.getFirst().status());assertEquals("目标不存在",state.taskGoals.getFirst().error());
+        assertTrue(state.message.contains("查询资料"));
+    }
+    @Test void subgoalsSurvivePauseAndOnlyMatchingReceiptsCompleteThem() {
+        var plan=new SiteAssistantPlanner.Turn("actions",List.of(Map.of("type","search","query","topic")),"",List.of(),null,List.of(new SiteAssistantPlanner.Subgoal("搜索文章","search"),new SiteAssistantPlanner.Subgoal("复制文章链接","copy_article_link")));
+        when(planner.planGraph(any(),any(),any())).thenReturn(plan,action(Map.of("type","open_page","path","/articles")),done());
+        var id=session();var state=graph.start(id,"owner","progress","搜索文章再复制链接","auto",obs(),"ip");
+        assertEquals(2,state.taskGoals.size());assertEquals(state.taskGoals.getFirst().id(),state.command.goalId());
+        assertEquals("RUNNING",state.taskGoals.getFirst().status());
+        state=accept(id,state,true);assertEquals("COMPLETED",state.taskGoals.getFirst().status());
+        assertNull(state.command.goalId());assertEquals("PENDING",state.taskGoals.getLast().status());
+        graph.control(id,"owner","progress","pause",obs(),"ip");
+        var encoded=new ObjectMapper().writeValueAsString(graph.get(id,"owner"));
+        assertEquals(state.taskGoals,new ObjectMapper().readValue(encoded,GraphState.class).taskGoals);
+        graph.control(id,"owner","progress","resume",obs(),"ip");
+        state=accept(id,graph.get(id,"owner"),true);
+        assertEquals("FAILED",state.status);assertTrue(state.message.contains("复制文章链接"));
+        assertEquals("PENDING",state.taskGoals.getLast().status());
+    }
+    @Test void repeatedSuccessfulStepReplansOnceWithReceiptAndBlockedAction() {
+        var first=act("search");var next=action(Map.of("type","open_page","path","/about"));
+        when(planner.planGraph(any(),any(),any())).thenReturn(first,first,next,done());
+        var id=session();var state=graph.start(id,"owner","progress","找文章然后打开关于页面","auto",obs(),"ip");
+        state=accept(id,state,true);
+        assertEquals("ACTION_PENDING",state.status);assertEquals(next.actions().getFirst(),state.command.action());
+        assertEquals(2,state.steps);assertEquals(3,state.decisions);
+        var contexts=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(planner,times(3)).planGraph(any(),any(),contexts.capture());
+        var context=new ObjectMapper().readTree(contexts.getAllValues().getLast());
+        assertEquals("search",context.path("blockedAction").path("type").asText());
+        assertTrue(context.path("receipts").get(0).path("success").asBoolean());
+        assertEquals("找文章然后打开关于页面",context.path("goal").asText());
+        assertEquals("COMPLETED",accept(id,state,true).status);
+    }
+    @Test void failedLastStepCannotBeHiddenByFinishOrSocialReply() {
+        for(var finish:List.of(done(),new SiteAssistantPlanner.Turn("answer",List.of(),"",List.of(),"好的。"))) {
+            reset(planner);
+            when(planner.planGraph(any(),any(),any())).thenReturn(act("search"),finish);
+            var id=session();var state=graph.start(id,"owner","progress","找文章","auto",obs(),"ip");
+            state=accept(id,state,false);
+            assertEquals("FAILED",state.status);assertTrue(state.message.contains("搜索"));
+            assertTrue(state.message.contains("目标不存在"));assertNull(state.command);
+        }
+    }
+    @Test void partialFailureListsConfirmedWorkAndUnfinishedAction() {
+        when(planner.planGraph(any(),any(),any())).thenReturn(act("search"),action(Map.of("type","scroll_to","text","missing")),done());
+        var id=session();var state=graph.start(id,"owner","progress","找文章然后定位内容","auto",obs(),"ip");
+        state=accept(id,state,true);state=accept(id,state,false);
+        assertEquals("FAILED",state.status);assertTrue(state.message.contains("已确认"));assertTrue(state.message.contains("未完成"));
+    }
+    @Test void readOnlyNavigationCanRevisitEarlierDestination() {
+        var a=action(Map.of("type","open_page","path","/articles"));var b=action(Map.of("type","open_page","path","/about"));
+        when(planner.planGraph(any(),any(),any())).thenReturn(a,b,a,done());
+        var id=session();var state=graph.start(id,"owner","progress","先看文章再看关于最后返回文章","auto",obs(),"ip");
+        state=accept(id,state,true);state=accept(id,state,true);
+        assertEquals("ACTION_PENDING",state.status);assertEquals(a.actions().getFirst(),state.command.action());
+        assertEquals("COMPLETED",accept(id,state,true).status);
+    }
+    @Test void confirmedSideEffectCannotReplayEvenAfterOtherNavigation() {
+        var copy=action(Map.of("type","copy_article_link","slug","known"));
+        when(planner.planGraph(any(),any(),any())).thenReturn(copy,action(Map.of("type","open_page","path","/about")),copy,copy);
+        var id=session();var state=graph.start(id,"owner","progress","复制链接然后看关于页面","auto",obs(),"ip");
+        state=accept(id,state,true);state=accept(id,state,true);
+        assertEquals("CLARIFY",state.status);assertNull(state.command);assertEquals(2,state.steps);
+        assertTrue(state.message.contains("复制"));assertTrue(state.message.contains("复制链接然后看关于页面"));
+        verify(planner,times(4)).planGraph(any(),any(),any());
+    }
+    @Test void failedConfirmationActionsAreNeverAutomaticallyReplayed() {
+        for(var value:List.of(Map.of("type","copy_article_link","slug","known"),
+            Map.of("type","prepare_comment","slug","known","content","正文"),
+            Map.of("type","open_project","project","lamar-pet","destination","download"),
+            Map.of("type","open_game","game","duck"))) {
+            reset(planner);when(planner.planGraph(any(),any(),any())).thenReturn(action(value));
+            var id=session();var state=graph.start(id,"owner","progress","执行后续任务","auto",obs(),"ip");
+            state=accept(id,state,false);
+            assertEquals("CLARIFY",state.status);assertEquals(1,state.steps);assertNull(state.command);
+            assertTrue(state.message.contains("未完成"));
+            verify(planner,times(3)).planGraph(any(),any(),any());
+        }
+    }
+    @Test void successfulRetryClearsFailureBeforeCompletion() {
+        when(planner.planGraph(any(),any(),any())).thenReturn(act("search"),act("search"),done());
+        var id=session();var state=graph.start(id,"owner","progress","找文章","auto",obs(),"ip");
+        state=accept(id,state,false);assertEquals("ACTION_PENDING",state.status);
+        state=accept(id,state,true);assertEquals("COMPLETED",state.status);assertEquals(2,state.results.size());
+    }
+    @Test void repeatedReadFailureStopsAfterTwoAttempts() {
+        when(planner.planGraph(any(),any(),any())).thenReturn(act("search"));
+        var id=session();var state=graph.start(id,"owner","progress","找文章","auto",obs(),"ip");
+        state=accept(id,state,false);state=accept(id,state,false);
+        assertEquals("CLARIFY",state.status);assertEquals(2,state.steps);assertNull(state.command);
+    }
+    @Test void alternatingReadVisitsStillStopAtEightSteps() {
+        var counter=new java.util.concurrent.atomic.AtomicInteger();
+        when(planner.planGraph(any(),any(),any())).thenAnswer(inv->action(Map.of("type","open_page","path",counter.getAndIncrement()%2==0?"/about":"/articles")));
+        var id=session();var state=graph.start(id,"owner","progress","反复访问页面","auto",obs(),"ip");
+        while(state.status.equals("ACTION_PENDING"))state=accept(id,state,true);
+        assertEquals("FAILED",state.status);assertEquals(8,state.steps);assertTrue(state.message.contains("8步"));
+    }
+    @Test void repeatedSuccessCannotSpendBeyondDecisionBudget() {
+        var store=new MemoryStore();var ai=mock(AiService.class);var articles=mock(ArticleMapper.class);
+        when(articles.selectList(any())).thenReturn(List.of());
+        var limited=new AssistantGraph(store,planner,ai,articles,new ObjectMapper());
+        when(planner.planGraph(any(),any(),any())).thenReturn(act("search"));
+        var state=limited.create("owner");var id=state.id;
+        state=limited.start(id,"owner","progress","找文章然后操作","auto",obs(),"ip");
+        var persisted=store.load(id,"owner");persisted.decisions=9;store.save(persisted,"owner",persisted.version);
+        limited.claim(id,"owner","progress",state.command.id());
+        state=limited.receipt(id,"owner","progress",state.command.id(),true,null,obs(),"ip");
+        assertEquals("CLARIFY",state.status);assertEquals(10,state.decisions);assertEquals(1,state.steps);
+        verify(planner,times(2)).planGraph(any(),any(),any());
+    }
+    @Test void successfulSingleSearchFinishesOnItsReceiptWithoutAnotherModelDecision() {
+        when(planner.planGraph(any(),any(),any())).thenReturn(new SiteAssistantPlanner.Turn("actions",List.of(Map.of("type","search","query","vue")),"",List.of()));
+        var id=session();var started=graph.start(id,"owner","search-once","搜索vue","auto",obs(),"ip");
+        graph.claim(id,"owner","search-once",started.command.id());
+        var result=graph.receipt(id,"owner","search-once",started.command.id(),true,null,obs(),"ip");
+        assertEquals("COMPLETED",result.status);assertTrue(result.message.contains("vue"));
+        verify(planner,times(1)).planGraph(any(),any(),any());
+    }
     SiteAssistantPlanner planner;
     AssistantGraph graph;
 
