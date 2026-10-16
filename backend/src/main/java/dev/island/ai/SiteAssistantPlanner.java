@@ -80,7 +80,7 @@ public class SiteAssistantPlanner {
             未使用的可选字段必须省略，不能输出空字符串、null、空数组或占位字段。比如仅按分类和标签筛选时不输出 query 和 page。
             page 必须是 JSON 字符串（例如 "1"），不能用数字 1。category 和 tag 必须逐字复制下方允许值，保留内部空格与大小写，不改写分类、不用简称；tag 只用一个 tagTokens 值，不能复制整串逗号分隔的 tags。
             prepare_comment 仅预填且访客确认后发布，不猜测回复ID；
-            blog和atlas仅有details；lamar-pet有details/source/download。外链和下载由客户端确认并用固定目录地址，无URL参数。
+            blog和atlas仅有details；lamar-pet和dsh-island-theme有details/source/download。外链和下载由客户端确认并用固定目录地址，无URL参数。
             open_game 仅打开入口，不自动玩。每个动作有type字段。
             open_page仅 / /articles /atlas /projects /notes /about。slug仅已发布目录，定位标题须先打开文章或当前已在文章；scroll_to须有已打开页面或文章。
             岛图中的选中、定位文章标记必须使用 atlas_article；该动作会打开岛图并选中标记。locate_heading 仅定位文章正文的小节，不能用于岛图。用户要求在岛图选中时，不使用 open_article 离开岛图。

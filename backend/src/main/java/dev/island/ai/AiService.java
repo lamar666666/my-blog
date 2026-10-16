@@ -185,7 +185,7 @@ public class AiService {
             if(assistantIdentity&&!source.slug().equals("site-assistant"))continue;
             boolean relevant=page!=null&&source.path().equals(page.path());
             if(source.slug().equals("site-assistant"))relevant=SiteKnowledge.asksAssistantIdentity(question);
-            relevant |= switch(source.path()) {case "/projects"->question.matches("(?s).*(项目|宠物|Pet|pet|下载|游戏|鸭|花园|数据保存|助手|LangGraph|技术栈|数据.*(位置|在哪)).*");case "/about"->question.matches("(?s).*(作者|站长|lamar|关于).*" );case "/atlas"->question.contains("岛图");case "/notes"->question.contains("随记");case "/roundtable"->question.contains("圆桌");default->false;};
+            relevant |= switch(source.path()) {case "/projects"->question.matches("(?s).*(项目|宠物|Pet|pet|下载|游戏|鸭|花园|数据保存|助手|LangGraph|技术栈|主题|插件|Harness|harness|数据.*(位置|在哪)).*");case "/about"->question.matches("(?s).*(作者|站长|lamar|关于).*" );case "/atlas"->question.contains("岛图");case "/notes"->question.contains("随记");case "/roundtable"->question.contains("圆桌");default->false;};
             if(relevant)related.add(new Related(source.slug(),source.title(),source.excerpt(),source.path()));
         }
         return new Prepared(payload,List.copyOf(related),retrievalQuery);

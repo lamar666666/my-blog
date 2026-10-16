@@ -66,7 +66,7 @@ export function pageContext(route:{path:string;params:Record<string,unknown>;que
   return page
 }
 export function sourcePath(source:{slug?:unknown;path?:unknown}):string|null {
-  if(source.path!==undefined)return typeof source.path==='string'&&((PAGE_PATHS as readonly string[]).includes(source.path)||/^\/projects\/(blog|lamar-pet|atlas)$/.test(source.path)||/^\/articles\/[a-zA-Z0-9-]{1,160}$/.test(source.path))?source.path:null
+  if(source.path!==undefined)return typeof source.path==='string'&&((PAGE_PATHS as readonly string[]).includes(source.path)||/^\/projects\/(blog|lamar-pet|dsh-island-theme|atlas)$/.test(source.path)||/^\/articles\/[a-zA-Z0-9-]{1,160}$/.test(source.path))?source.path:null
   return validSlug(source.slug)?'/articles/'+source.slug:null
 }
 export interface Confirmation {label:string;href?:string;perform?:()=>void|Promise<void>}
