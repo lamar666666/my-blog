@@ -30,6 +30,36 @@ public final class TextMatch {
         return score;
     }
 
+    private static final Set<String> TECH_VOCAB = Set.of(
+            "spring","boot","mvc","security","cloud","data","jpa","web","webflux","batch",
+            "mybatis","plus","redis","mysql","postgres","postgresql","docker","k8s","nginx","minio",
+            "vue","react","node","js","ts","express","vite","pinia","langchain","langgraph",
+            "elastic","elasticsearch","kafka","grpc","graphql","jwt","llm","rag","sse","ci","cd");
+
+    /**
+     * Concatenated tech names like "springboot" never match spaced text ("Spring Boot").
+     * Emit spaced variants for latin tokens whose split halves are both known tech terms.
+     */
+    public static List<String> variants(String query) {
+        if (query == null) return List.of();
+        String lower = query.toLowerCase();
+        List<String> out = new ArrayList<>();
+        var matcher = java.util.regex.Pattern.compile("[a-z][a-z0-9]{5,}").matcher(lower);
+        while (matcher.find()) {
+            String token = matcher.group();
+            if (TECH_VOCAB.contains(token)) continue;
+            for (int i = 1; i < token.length(); i++) {
+                String left = token.substring(0, i), right = token.substring(i);
+                if (TECH_VOCAB.contains(left) && TECH_VOCAB.contains(right)) {
+                    String v = lower.replace(token, left + " " + right).trim();
+                    if (!v.equals(lower.trim()) && !out.contains(v)) out.add(v);
+                    break;
+                }
+            }
+        }
+        return out;
+    }
+
     public static Set<String> tokens(String text) {
         String lower = text.toLowerCase();
         Set<String> tokens = new HashSet<>();

@@ -45,14 +45,27 @@ public class ArticleService {
         if (!admin) filter.eq("published", true);
         if (featured) filter.eq("featured", true);
         String term = query == null ? "" : query.trim();
+        // Concatenated tech names ("springboot") match nothing; spaced variants do.
+        List<String> terms = new ArrayList<>(List.of(term));
+        if (!term.isBlank()) terms.addAll(TextMatch.variants(term));
         if (!term.isBlank()) {
-            String escaped = "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
-            filter.and(q -> q.apply("(title ILIKE {0} OR excerpt ILIKE {0} OR tags ILIKE {0} OR content ILIKE {0})", escaped));
+            StringBuilder any = new StringBuilder("(");
+            List<Object> params = new ArrayList<>();
+            for (int i = 0; i < terms.size(); i++) {
+                String t = terms.get(i);
+                params.add("%" + t.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
+                any.append(i == 0 ? "" : " OR ")
+                   .append("(title ILIKE {").append(i).append("} OR excerpt ILIKE {").append(i)
+                   .append("} OR tags ILIKE {").append(i).append("} OR content ILIKE {").append(i).append("})");
+            }
+            String clause = any.append(")").toString();
+            filter.and(q -> q.apply(clause, params.toArray()));
         }
         if (category != null && !category.isBlank()) filter.eq("category", category);
         long total; List<Article> items;
         if (!term.isBlank()) {
-            List<Long> ranked = bm25Ids(term);
+            List<Long> ranked = null;
+            for (String t : terms) { ranked = bm25Ids(t); if (ranked != null && !ranked.isEmpty()) break; }
             if (ranked != null && !ranked.isEmpty()) {
                 // BM25 命中：按相关度顺序过滤与分页；tag 过滤同样适用
                 Map<Long, Integer> order = new HashMap<>();

@@ -111,7 +111,10 @@ public class RetrievalService {
     /** RRF fuses rank positions; deterministic lexical evidence reranks ties. Scores are not confidence. */
     public List<Match> rank(String queryText, List<Article> candidates) {
         if (queryText == null || queryText.isBlank() || candidates == null || candidates.isEmpty()) return List.of();
-        var tokens = TextMatch.tokens(queryText);
+        List<String> queries = new ArrayList<>(List.of(queryText));
+        queries.addAll(TextMatch.variants(queryText));
+        var tokens = new java.util.HashSet<>(TextMatch.tokens(queryText));
+        for (String q : queries.subList(1, queries.size())) tokens.addAll(TextMatch.tokens(q));
         List<Article> visible = candidates.stream().filter(a -> a != null && a.id != null && Boolean.TRUE.equals(a.published)).toList();
         Map<Long, Article> allowed = new HashMap<>();
         visible.forEach(a -> allowed.putIfAbsent(a.id, a));
@@ -119,10 +122,12 @@ public class RetrievalService {
         for (Article a : allowed.values()) lexical.put(a.id, (double) lexicalScore(a, tokens));
         Map<Long, Double> keyword = new HashMap<>();
         try {
-            for (var row : articles.searchBm25(queryText, 20)) {
-                long id = ((Number) row.get("id")).longValue();
-                double score = ((Number) row.get("score")).doubleValue();
-                if (allowed.containsKey(id) && Double.isFinite(score) && score > 0) keyword.merge(id, score, Math::max);
+            for (String q : queries) {
+                for (var row : articles.searchBm25(q, 20)) {
+                    long id = ((Number) row.get("id")).longValue();
+                    double score = ((Number) row.get("score")).doubleValue();
+                    if (allowed.containsKey(id) && Double.isFinite(score) && score > 0) keyword.merge(id, score, Math::max);
+                }
             }
         } catch (Exception ignored) { }
         // Keep a useful local keyword path when pg_search misses or is unavailable.

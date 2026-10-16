@@ -46,7 +46,14 @@ public class GraphAnswerPreparation {
             payload.add(0,Map.of("role","system","content","当前检索不足以支持技术解释。只能依据后续 taskFacts 中的 verifiedResults 回答已发生的页面操作、当前任务状态。不能将操作回执当作技术知识依据；若用户询问技术概念而非任务事实，明确说明本站资料不足。"));
             return new Result(new AiService.Prepared(payload,prepared.related(),prepared.retrievalQuery()),true,"仅有已验证任务事实");
         }
-        return new Result(prepared,false,"本站暂时没有找到足够支持这个问题的资料。请补充技术名、具体问题或文章标题，我可以继续检索。");
+        String titles = prepared.related().stream()
+            .filter(r -> r.slug() != null && !r.slug().startsWith("site-"))
+            .map(r -> "《" + r.title() + "》").distinct().limit(4)
+            .reduce((a, b) -> a + "、" + b).orElse("");
+        String notice = titles.isBlank()
+            ? "本站暂时没有找到足够支持这个问题的资料。请补充技术名、具体问题或文章标题，我可以继续检索。"
+            : "本站没有找到足够支持这个问题的资料，但有这些相关文章：" + titles + "。可以让我打开其中一篇，或换个问法继续检索。";
+        return new Result(prepared,false,notice);
     }
     private boolean supportedByReading(String original,String query,List<AiService.Related> sources) {
         try {
