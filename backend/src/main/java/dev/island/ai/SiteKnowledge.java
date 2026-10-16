@@ -22,7 +22,7 @@ public final class SiteKnowledge {
                 Lamar Pet：Windows x64 桌面像素猫，Rust、GPUI。支持键鼠互动、专注计时、休息提醒和每日统计，数据保存在本机。Windows 数据目录 %LOCALAPPDATA%/cn.lamarlog.lamar-pet.sprite，专注数据文件 focus.json 和本地备份 focus.json.bak。左键拖动宠物，右键打开面板，支持桌面倒计时和设置中的本地备份、打开数据文件夹。双击 EXE 运行，Apache-2.0。
                 固定源码 https://github.com/lamar666666/lamar-pet；固定下载 https://github.com/lamar666666/lamar-pet/releases/latest/download/lamar-pet.exe。
                 ISLAND Harness 主题：把本站岛系配色移植到 DeepSeek Harness 桌面端的工作台主题插件，暖纸底色配苔绿点缀，浅色/深色双模式，统一会话、工作区、模型选择与权限状态的视觉细节，MIT 许可。通过 dsh CLI 安装 .tgz 包：dsh plugin --profile desktop add <tgz路径>。
-                固定源码 https://github.com/lamar666666/dsh-island-theme；固定下载 https://github.com/lamar666666/dsh-island-theme/releases/download/v1.3.1/dsh-island-theme-1.3.1.tgz。
+                固定源码 https://github.com/lamar666666/dsh-island-theme；固定下载 https://github.com/lamar666666/dsh-island-theme/releases/download/v1.4.1/dsh-island-theme-1.4.1.tgz。
                 岛图：Canvas、Vue，桌面与移动端。详情 /atlas，无公开源码和下载入口。
                 别惹这群鸭：入口 /games/duck/，点一只鸭，规划两次转向，把短叫声接成长连锁。
                 小幽灵花园：入口 /games/garden/，采花、绕行花坛，躲开重走自己路线的影子。每采十朵花三选一强化，三轮通关后有无尽模式。助手仅打开游戏入口，不自动玩游戏。
