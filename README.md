@@ -79,22 +79,25 @@
 
 ### 架构图
 
-```mermaid
-flowchart LR
-    U[访客 / 管理员] --> N[Nginx :80 / :443]
-    N --> SPA[Vue 3 SPA]
-    N --> API[Spring Boot 4.1 单体]
-    SPA -->|同源 /api · Session · CSRF| API
-    API --> PG[(PostgreSQL 17 / ParadeDB)]
-    PG --- BM25[pg_search BM25 + jieba]
-    PG --- VEC[pgvector / HNSW 1024 维]
-    API --> R[(Redis 文章缓存)]
-    API --> M[(MinIO 图片)]
-    API --> LLM[OpenCode Go / 兼容 Chat API]
-    API --> EMB[Embedding 服务（可选）]
-    API --> TTS[TTS Sidecar :8811]
-    API --> NTF[Web Push / 邮件 / Webhook]
-    API --> MCP[MCP / llms.txt / RSS / sitemap]
+```text
+访客 / 管理员
+      │
+      ▼
+Nginx :80 / :443  ──  静态资源（Vue SPA，SPA 路由回退）、/api 反向代理、SSE 关闭缓冲
+      │
+      ├──▶ Vue 3 SPA（Vue 3.5 + TypeScript 6 + Vite 8 + Pinia 4 + Vue Router 5）
+      │       └── 同源 /api 调用（Session Cookie + CSRF）
+      │
+      └──▶ Spring Boot 4.1 单体（MyBatis-Plus、Spring Security、Java 21）
+              ├──▶ PostgreSQL 17（ParadeDB）
+              │       ├── pg_search：BM25 中文全文检索（jieba 分词）
+              │       └── pgvector：1024 维向量，HNSW 索引（可选）
+              ├──▶ Redis 7：文章详情缓存（故障时回退数据库）
+              ├──▶ MinIO：图片对象存储（后端代理读取私有桶）
+              ├──▶ TTS Sidecar :8811：百度 TTS（默认）/ Edge 神经语音，音频落盘缓存
+              ├──▶ 外部模型：OpenCode Go 兼容 Chat API（deepseek-v4.1-flash）
+              ├──▶ Embedding 服务（可选；未配置时检索退回 BM25 + 关键词）
+              └──▶ Web Push / 邮件 / Webhook · MCP / llms.txt / RSS / sitemap
 ```
 
 后端是按业务包拆分的单体，没有引入 LangChain / Spring AI 编排：问答、工具调用、检索融合与受限页面操作都在自有 Java 代码 + 前端状态机里实现，通过 Java `HttpClient` 调用兼容 OpenAI 的模型接口。

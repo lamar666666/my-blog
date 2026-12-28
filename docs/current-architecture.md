@@ -6,19 +6,21 @@
 
 前后端分离的个人博客。前端是 Vue SPA，后端是按业务包拆分的 Spring Boot 单体，使用 MyBatis-Plus。数据库已在源码中从 MySQL 改为 PostgreSQL / ParadeDB。问答采用检索增强生成（RAG）；页面操作采用受限动作协议，由前端执行。
 
-```mermaid
-flowchart TD
-    Visitor[访客 / 管理员] --> Nginx[Nginx：HTTPS / 静态文件 / API 代理]
-    Nginx --> Vue[Vue SPA]
-    Nginx --> Boot[Spring Boot 单体]
-    Vue -->|同源 API / Session / CSRF| Boot
-    Boot --> PG[PostgreSQL 17 / ParadeDB]
-    Boot --> Redis[Redis：文章缓存]
-    Boot --> MinIO[MinIO：图片对象]
-    Boot --> Model[外部聊天模型 / Embedding 服务]
-    Boot --> Notify[邮件 / Webhook / Web Push]
-    PG --- Search[pg_search BM25 / jieba]
-    PG --- Vector[pgvector / HNSW]
+```text
+访客 / 管理员
+      │
+      ▼
+Nginx（HTTPS / 静态文件 / API 代理）
+      ├──▶ Vue SPA
+      │       └── 同源 API / Session / CSRF
+      └──▶ Spring Boot 单体
+              ├──▶ PostgreSQL 17 / ParadeDB
+              │       ├── pg_search BM25 / jieba
+              │       └── pgvector / HNSW
+              ├──▶ Redis：文章缓存
+              ├──▶ MinIO：图片对象
+              ├──▶ 外部聊天模型 / Embedding 服务
+              └──▶ 邮件 / Webhook / Web Push
 ```
 
 后端没有拆成微服务，AI 没有使用 LangChain 或 Spring AI 编排。聊天请求由 Java HttpClient 调用兼容接口。桌宠 `lamar-pet` 是独立 Rust 项目，博客只展示介绍、源码和 Release 下载入口。
