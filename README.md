@@ -205,8 +205,8 @@ docker exec myblog-frontend nginx -s reload
 ```powershell
 $env:ADMIN_USERNAME='admin'
 $env:ADMIN_PASSWORD='<后台密码>'
-# 远程导入脚本要求 HTTPS；当前 118 还是 HTTP，可先建 SSH 端口转发：
-#   ssh -N -L 15173:127.0.0.1:80 ubuntu@118.89.203.87
+# 远程导入脚本要求 HTTPS；若服务器暂未启用 HTTPS，可先建 SSH 端口转发：
+#   ssh -N -L 15173:127.0.0.1:80 ubuntu@<服务器地址>
 pwsh -File scripts/import-articles.ps1 -ApiBase http://127.0.0.1:15173/api
 # 覆盖清单中已有文章
 pwsh -File scripts/import-articles.ps1 -ApiBase http://127.0.0.1:15173/api -UpdateExisting
