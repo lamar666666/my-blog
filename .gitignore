@@ -12,3 +12,7 @@ backend/target/
 
 target/
 *.tgz
+
+# 本地参考素材与旧的嵌套副本，不提交
+/8638b593af3f35fcb253c5f98b0596a0.mp4
+/my-blog/

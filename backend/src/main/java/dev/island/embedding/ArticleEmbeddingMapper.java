@@ -25,4 +25,11 @@ public interface ArticleEmbeddingMapper extends BaseMapper<ArticleEmbedding> {
     @Select("SELECT article_id, chunk_index, chunk_text FROM article_embedding " +
             "WHERE article_id = #{articleId} AND chunk_index BETWEEN #{lo} AND #{hi} ORDER BY chunk_index")
     List<Map<String, Object>> neighbors(@Param("articleId") long articleId, @Param("lo") int lo, @Param("hi") int hi);
+
+    /** 文章首块之间的两两余弦相似度，供岛图知识群岛显示语义连线。 */
+    @Select("SELECT a.article_id AS a, b.article_id AS b, MAX(1 - (a.vector <=> b.vector)) AS sim " +
+            "FROM article_embedding a JOIN article_embedding b " +
+            "ON a.article_id < b.article_id AND a.chunk_index = 0 AND b.chunk_index = 0 " +
+            "GROUP BY a.article_id, b.article_id")
+    List<Map<String, Object>> pairwise();
 }

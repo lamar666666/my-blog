@@ -3,10 +3,15 @@ import { ref, onMounted } from 'vue'
 import { request } from '../api'
 import type { ArticlePage } from '../api'
 import IslandMap from '../components/IslandMap.vue'
-const data = ref<ArticlePage>({ items: [], total: 0, page: 1, size: 30 }), loading = ref(true), error = ref('')
+interface AtlasGraph { nodes: { slug: string; title: string; category: string }[]; edges: { source: string; target: string; weight: number; reason: string }[]; routes: { title: string; slugs: string[] }[] }
+const data = ref<ArticlePage>({ items: [], total: 0, page: 1, size: 30 }), loading = ref(true), error = ref(''), graph = ref<AtlasGraph | null>(null)
 async function load() {
   loading.value = true; error.value = ''
-  try { data.value = await request<ArticlePage>('/articles?size=30') }
+  try {
+    const [articles, relations] = await Promise.all([request<ArticlePage>('/articles?size=30'), request<AtlasGraph>('/atlas/graph').catch(() => null)])
+    data.value = articles
+    graph.value = relations
+  }
   catch (e) { error.value = (e as Error).message }
   finally { loading.value = false }
 }
@@ -21,7 +26,7 @@ onMounted(load)
     </div>
     <div v-if="loading" class="skeleton atlas-skeleton"></div>
     <div v-else-if="error" class="notice panel"><p>{{ error }}</p><button class="button secondary" @click="load">重新加载</button></div>
-    <IslandMap v-else :articles="data.items" :total="data.total" />
+    <IslandMap v-else :articles="data.items" :total="data.total" :graph="graph || undefined" />
   </div>
 </template>
 <style scoped>

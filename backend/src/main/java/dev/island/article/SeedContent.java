@@ -15,7 +15,7 @@ public class SeedContent implements CommandLineRunner {
         if (!enabled || mapper.seedMarkerExists() > 0) return;
         mapper.markSeedInitialized();
         if (mapper.selectCount(null) > 0) return;
-        create("写代码之外，也认真生活", "life-beyond-code", "技术之外，还有很多值得热爱的事。关于阅读、散步，以及那些让生活发光的瞬间。", "生活随记", "生活,阅读", "/images/life.jpg", false, """
+        create("写代码之外，也认真生活", "life-beyond-code", "技术之外，还有很多值得热爱的事。关于阅读、散步，以及那些让生活发光的瞬间。", "生活随记", "生活,阅读", "/images/covers/life-beyond-code.jpg", false, """
             ## 把时间留给生活
 
             这是博客的示例文章。你可以在管理后台改写为自己的故事。
@@ -34,7 +34,7 @@ public class SeedContent implements CommandLineRunner {
 
             我们不必把每一分钟都装满。让探索成为日常，而不是一场竞赛。
             """);
-        create("让缓存成为加速器，而不是单点故障", "redis-cache-design", "关于 Redis 的缓存边界、失效策略，以及如何让数据库始终成为可信的数据来源。", "工程实践", "Redis,后端", "/images/island-night.png", false, """
+        create("让缓存成为加速器，而不是单点故障", "redis-cache-design", "关于 Redis 的缓存边界、失效策略，以及如何让数据库始终成为可信的数据来源。", "工程实践", "Redis,后端", "/images/covers/redis-cache.jpg", false, """
             ## 先明确数据的归属
 
             MySQL 保存文章，Redis 用于缩短热点内容的读取时间。缓存失效可以重建，正文不能依赖缓存保存。
@@ -51,7 +51,7 @@ public class SeedContent implements CommandLineRunner {
 
             Redis 连接失败时，文章读取应该继续走数据库。同时关注错误日志和连接超时，避免缓存故障拖慢全部请求。
             """);
-        create("Vue 的优雅，藏在细节里", "vue-small-details", "从响应式原理到组件设计，聊聊 Vue 带给我的一些启发，以及项目中的实践经验。", "前端开发", "Vue,TypeScript", "/images/glass.svg", false, """
+        create("Vue 的优雅，藏在细节里", "vue-small-details", "从响应式原理到组件设计，聊聊 Vue 带给我的一些启发，以及项目中的实践经验。", "前端开发", "Vue,TypeScript", "/images/covers/vue-workspace.jpg", false, """
             ## 从一个小组件开始
 
             一个好的组件，应该能用一句话说明它的职责。比如文章卡片负责展示摘要和跳转，不需要知道后台如何保存文章。
@@ -74,7 +74,7 @@ public class SeedContent implements CommandLineRunner {
 
             加载状态、空状态、键盘焦点和移动端的触摸区域，往往决定一个页面是否真正好用。
             """);
-        create("从零搭建一个真正属于自己的博客", "building-my-island", "记录一次从零开始搭建个人博客的完整过程：从技术选型、设计思考，到部署上线与持续迭代。", "工程实践", "Spring Boot,Vue,MyBatis-Plus", "/images/mountains.jpg", true, """
+        create("从零搭建一个真正属于自己的博客", "building-my-island", "记录一次从零开始搭建个人博客的完整过程：从技术选型、设计思考，到部署上线与持续迭代。", "工程实践", "Spring Boot,Vue,MyBatis-Plus", "/images/covers/island-sea.jpg", true, """
             ## 为什么还要有自己的博客
 
             信息流总在更新，但有些想法值得停下来认真整理。一个个人博客，是给自己的思考留下一块长期生长的地方。
@@ -110,6 +110,6 @@ public class SeedContent implements CommandLineRunner {
             """);
     }
     private void create(String title, String slug, String excerpt, String category, String tags, String cover, boolean featured, String content) {
-        service.save(null, new ArticleInput(title, slug, excerpt, content, category, tags, cover, true, featured));
+        service.save(null, new ArticleInput(title, slug, excerpt, content, category, tags, cover, true, featured, null));
     }
 }

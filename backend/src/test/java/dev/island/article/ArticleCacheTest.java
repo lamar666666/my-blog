@@ -25,7 +25,7 @@ class ArticleCacheTest {
     @BeforeEach void setup() {
         when(redis.opsForValue()).thenReturn(values);
         when(stats.views("cached")).thenReturn(42L);
-        service = new ArticleService(mapper, redis, json, true, stats, null, null);
+        service = new ArticleService(mapper, redis, json, true, stats, null, null, null);
     }
     private Article article(String body) {
         Article a = new Article();
@@ -69,7 +69,7 @@ class ArticleCacheTest {
         assertEquals("db body", service.publicArticle("cached").content);
     }
     @Test void disabledCacheLoadsBodyInSingleQuery() {
-        service = new ArticleService(mapper, redis, json, false, stats, null, null);
+        service = new ArticleService(mapper, redis, json, false, stats, null, null, null);
         when(mapper.selectOne(any())).thenReturn(article("db body"));
         assertEquals("db body", service.publicArticle("cached").content);
         verify(mapper, times(1)).selectOne(any());

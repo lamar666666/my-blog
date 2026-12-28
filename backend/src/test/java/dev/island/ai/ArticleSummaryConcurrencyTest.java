@@ -61,9 +61,9 @@ class ArticleSummaryConcurrencyTest {
         assertEquals(a.title, stored.title); assertEquals(a.content, stored.content);
     }
     ArticleService service(ArticleSummaryService summaries, RetrievalService retrieval) {
-        return new ArticleService(mapper, null, new ObjectMapper(), false, mock(StatsService.class), summaries, retrieval);
+        return new ArticleService(mapper, null, new ObjectMapper(), false, mock(StatsService.class), summaries, retrieval, null);
     }
-    ArticleInput input(String slug) { return new ArticleInput("Saved", slug, "Excerpt", "Committed body", "Tests", "", "", true, false); }
+    ArticleInput input(String slug) { return new ArticleInput("Saved", slug, "Excerpt", "Committed body", "Tests", "", "", true, false, null); }
     @Test void indexEnqueuesInsideSaveWhileSummarySeesOnlyTheCommittedRow() throws Exception {
         var summaries = mock(ArticleSummaryService.class); var retrieval = mock(RetrievalService.class);
         doAnswer(invocation -> {

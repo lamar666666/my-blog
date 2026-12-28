@@ -21,6 +21,8 @@ public class Article {
     public LocalDateTime createdAt;
     public LocalDateTime updatedAt;
     public LocalDateTime publishedAt;
+    /** 定时发布时间；为空表示不参与定时发布。 */
+    public LocalDateTime publishAt;
     @TableField(exist = false)
     public Integer readingMinutes;
     @TableField(exist = false)

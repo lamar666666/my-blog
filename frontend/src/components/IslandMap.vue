@@ -13,7 +13,11 @@ import { request } from '../api'
 import type { Article } from '../api'
 import type { AtlasArticle, Marker, Terrain } from '../atlas/types'
 
-const props = defineProps<{ articles: AtlasArticle[]; total?: number }>()
+interface GraphEdge { source: string; target: string; weight: number; reason: string }
+interface GraphNode { slug: string; title: string; category: string }
+interface GraphRoute { title: string; slugs: string[] }
+interface AtlasGraph { nodes: GraphNode[]; edges: GraphEdge[]; routes: GraphRoute[] }
+const props = defineProps<{ articles: AtlasArticle[]; total?: number; graph?: AtlasGraph }>()
 
 const TERRAIN_NAMES: Record<Terrain, string> = {
   forest: '林间空地', village: '村落', lighthouse: '灯塔', dock: '码头',
@@ -36,11 +40,73 @@ const visible = computed(() => atlas.value.markers.filter(m => !filter.value || 
 const hidden = computed(() => (props.total ?? props.articles.length) - atlas.value.markers.length)
 const mobile = computed(() => width.value <= 800)
 const height = computed(() => Math.round(Math.min(Math.max(width.value * .6, 300), 640)))
+const activeRoute = ref<GraphRoute | null>(null)
+const visited = ref<Set<string>>(new Set())
+try {
+  const saved = JSON.parse(localStorage.getItem('island-visited') || '[]')
+  if (Array.isArray(saved)) visited.value = new Set(saved.filter(s => typeof s === 'string'))
+} catch { /* 本地记录损坏时忽略 */ }
+function markVisited(slug: string) {
+  if (visited.value.has(slug)) return
+  visited.value = new Set([...visited.value, slug])
+  try { localStorage.setItem('island-visited', JSON.stringify([...visited.value])) } catch { /* 忽略 */ }
+}
+const bridgeEdges = computed(() => {
+  const markers = new Map(atlas.value.markers.map(m => [m.article.slug, m]))
+  return (props.graph?.edges || []).filter(e => markers.has(e.source) && markers.has(e.target))
+    .map(e => ({ a: markers.get(e.source)!, b: markers.get(e.target)!, weight: e.weight, reason: e.reason }))
+})
+const related = computed(() => {
+  if (!open.value || !props.graph) return []
+  const slug = open.value.article.slug
+  return (props.graph.edges || []).filter(e => e.source === slug || e.target === slug).map(e => {
+    const other = e.source === slug ? e.target : e.source
+    const node = props.graph!.nodes.find(n => n.slug === other)
+    return node ? { slug: node.slug, title: node.title, reason: e.reason } : null
+  }).filter((r): r is { slug: string; title: string; reason: string } => !!r)
+})
+function randomRoam() {
+  const pool = visible.value.length ? visible.value : atlas.value.markers
+  if (!pool.length) return
+  const pick = pool[Math.floor(Math.random() * pool.length)]
+  open.value = pick
+  markVisited(pick.article.slug)
+}
+function startRoute(route: GraphRoute) {
+  activeRoute.value = activeRoute.value?.title === route.title ? null : route
+  if (activeRoute.value) filter.value = null
+}
 
 let ctx: CanvasRenderingContext2D | null = null, raf = 0, onScreen = true
 const start = performance.now()
 function paint() {
-  if (ctx) paintScene(ctx, width.value, height.value, theme.dark, (performance.now() - start) / 1000)
+  if (!ctx) return
+  const seconds = (performance.now() - start) / 1000
+  paintScene(ctx, width.value, height.value, theme.dark, seconds)
+  drawBridges(seconds)
+}
+function drawBridges(seconds: number) {
+  if (!ctx || !bridgeEdges.value.length) return
+  const w = width.value, h = height.value
+  ctx.save()
+  ctx.setLineDash([5, 9])
+  ctx.lineDashOffset = -seconds * 10
+  for (const edge of bridgeEdges.value) {
+    const x1 = edge.a.x * w, y1 = edge.a.y * h, x2 = edge.b.x * w, y2 = edge.b.y * h
+    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2
+    const dx = x2 - x1, dy = y2 - y1, len = Math.max(1, Math.hypot(dx, dy))
+    const bend = Math.min(46, len * 0.18) * (edge.weight >= 0.6 ? 1 : -0.8)
+    const cx = mx - dy / len * bend, cy = my + dx / len * bend
+    ctx.beginPath()
+    ctx.moveTo(x1, y1)
+    ctx.quadraticCurveTo(cx, cy, x2, y2)
+    ctx.lineWidth = 0.8 + edge.weight * 1.3
+    ctx.strokeStyle = theme.dark
+      ? `rgba(180, 230, 170, ${0.18 + edge.weight * 0.28})`
+      : `rgba(58, 104, 78, ${0.16 + edge.weight * 0.24})`
+    ctx.stroke()
+  }
+  ctx.restore()
 }
 function loop() { paint(); if (!reduced) raf = requestAnimationFrame(loop) }
 function resize() {
@@ -106,15 +172,31 @@ onUnmounted(() => window.removeEventListener('keydown', keydown))
         <span class="sw" :style="{ background: c.color }"></span>{{ TERRAIN_NAMES[c.terrain] }} · {{ c.label }}
       </button>
     </div>
+    <div class="atlas-toolbar">
+      <div v-if="graph?.routes?.length" class="atlas-routes">
+        <span class="eyebrow">阅读路线</span>
+        <button v-for="r in graph.routes" :key="r.title" type="button" class="atlas-route-btn" :class="{ active: activeRoute?.title === r.title }" @click="startRoute(r)">
+          {{ r.title }} <small>{{ r.slugs.length }} 篇</small>
+        </button>
+      </div>
+      <button type="button" class="atlas-roam" title="随机挑一座岛登上去" @click="randomRoam">随便逛逛</button>
+    </div>
+    <div v-if="activeRoute" class="atlas-route-bar">
+      <b>{{ activeRoute.title }}</b>
+      <div class="atlas-route-steps">
+        <RouterLink v-for="(slug, i) in activeRoute.slugs" :key="slug" :to="'/articles/' + slug" :class="{ done: visited.has(slug) }" :title="'第 ' + (i + 1) + ' 站'">{{ i + 1 }}</RouterLink>
+      </div>
+      <button type="button" class="atlas-route-end" @click="activeRoute = null">收起</button>
+    </div>
     <div ref="wrap" class="atlas-wrap" :class="{ night: theme.dark }" @click.self="open = null">
       <canvas ref="canvas" :style="{ height: height + 'px' }" aria-hidden="true" @click="open = null"></canvas>
       <div class="atlas-markers" @click.self="open = null">
-        <button v-for="(m, i) in visible" :key="m.article.slug" class="atlas-marker" :class="{ dim: filter && filter !== m.category.key }"
+        <button v-for="(m, i) in visible" :key="m.article.slug" class="atlas-marker" :class="{ dim: filter && filter !== m.category.key, visited: visited.has(m.article.slug) }"
           :style="{ left: m.x * 100 + '%', top: m.y * 100 + '%', animationDelay: reduced ? '0s' : .3 + i * .06 + 's' }"
           :aria-label="m.article.title" :tabindex="filter && filter !== m.category.key ? -1 : 0"
           @mouseenter="!coarse && (tipFor = m)" @mouseleave="tipFor = null"
           @focus="tipFor = m" @blur="tipFor = null"
-          @click.stop="open = m; tipFor = null">
+          @click.stop="open = m; tipFor = null; markVisited(m.article.slug)">
           <span class="pin-float" :style="{ animationDelay: (i * .4 % 2.8) + 's' }"><span class="pin" :style="{ background: m.category.color }"></span></span>
         </button>
       </div>
@@ -133,6 +215,12 @@ onUnmounted(() => window.removeEventListener('keydown', keydown))
             <span><Clock3 :size="12" /> {{ open.article.readingMinutes ? open.article.readingMinutes + ' 分钟' : dateLabel(open.article.publishedAt ?? null) }}</span>
             <span v-if="open.article.views"><Eye :size="12" /> {{ open.article.views }} 次阅读</span>
           </div>
+          <div v-if="related.length" class="d-related">
+            <span class="t-cat">知识群岛 · 相连的岛</span>
+            <RouterLink v-for="r in related" :key="r.slug" class="d-related-link" :to="'/articles/' + r.slug">
+              <b>{{ r.title }}</b><small>{{ r.reason }}</small>
+            </RouterLink>
+          </div>
           <RouterLink class="d-link" :to="'/articles/' + open.article.slug">登岛阅读 <MapPin :size="15" /></RouterLink>
         </aside>
       </Transition>
@@ -147,6 +235,12 @@ onUnmounted(() => window.removeEventListener('keydown', keydown))
         <div class="d-meta">
           <span><Clock3 :size="12" /> {{ open.article.readingMinutes ? open.article.readingMinutes + ' 分钟' : dateLabel(open.article.publishedAt ?? null) }}</span>
           <span v-if="open.article.views"><Eye :size="12" /> {{ open.article.views }} 次阅读</span>
+        </div>
+        <div v-if="related.length" class="d-related">
+          <span class="t-cat">知识群岛 · 相连的岛</span>
+          <RouterLink v-for="r in related" :key="r.slug" class="d-related-link" :to="'/articles/' + r.slug">
+            <b>{{ r.title }}</b><small>{{ r.reason }}</small>
+          </RouterLink>
         </div>
         <RouterLink class="button primary d-link-mobile" :to="'/articles/' + open.article.slug">登岛阅读 <MapPin :size="15" /></RouterLink>
       </aside>
@@ -200,6 +294,24 @@ onUnmounted(() => window.removeEventListener('keydown', keydown))
 .d-link:hover{gap:12px}.d-link{transition:gap .2s}
 .atlas-legend{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:13px 4px 0;font-size:11.5px}
 .atlas-more:hover{color:var(--green)}
+.atlas-toolbar{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 12px}
+.atlas-routes{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.atlas-route-btn{border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:20px;padding:6px 12px;font-size:12px;cursor:pointer}
+.atlas-route-btn.active{border-color:var(--green);color:var(--green);background:var(--subtle)}
+.atlas-route-btn small{opacity:.6}
+.atlas-roam{border:1px dashed var(--line);background:transparent;color:var(--muted);border-radius:20px;padding:6px 14px;font-size:12px;cursor:pointer}
+.atlas-roam:hover{color:var(--green);border-color:var(--green)}
+.atlas-route-bar{display:flex;align-items:center;gap:12px;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);margin-bottom:12px;font-size:12px}
+.atlas-route-steps{display:flex;gap:6px}
+.atlas-route-steps a{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line);color:var(--muted);font-size:11px;text-decoration:none}
+.atlas-route-steps a.done{background:var(--green);color:#fff;border-color:var(--green)}
+.atlas-route-end{margin-left:auto;border:0;background:none;color:var(--muted);cursor:pointer;font-size:11px}
+.atlas-marker.visited .pin{box-shadow:0 0 0 3px color-mix(in srgb,var(--green) 35%,transparent),0 2px 8px rgba(0,0,0,.3)}
+.d-related{display:flex;flex-direction:column;gap:6px;border-top:1px dashed var(--line);padding-top:10px}
+.d-related-link{display:flex;flex-direction:column;gap:2px;text-decoration:none;color:var(--text);font-size:12px;line-height:1.4}
+.d-related-link b{font-weight:600;font-size:12.5px}
+.d-related-link small{color:var(--muted);font-size:10.5px}
+.d-related-link:hover b{color:var(--green)}
 .atlas-drawer-enter-active{transition:transform .32s cubic-bezier(.32,.72,.24,1),opacity .25s}
 .atlas-drawer-leave-active{transition:transform .2s ease-in,opacity .18s}
 .atlas-drawer-enter-from,.atlas-drawer-leave-to{transform:translateX(30px);opacity:0}

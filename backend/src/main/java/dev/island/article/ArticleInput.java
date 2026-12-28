@@ -1,6 +1,7 @@
 package dev.island.article;
 
 import jakarta.validation.constraints.*;
+import java.time.LocalDateTime;
 
 public record ArticleInput(
     @NotBlank @Size(max = 180) String title,
@@ -11,5 +12,6 @@ public record ArticleInput(
     @Size(max = 240) String tags,
     @Size(max = 1024) String cover,
     boolean published,
-    boolean featured
+    boolean featured,
+    LocalDateTime scheduledPublishAt
 ) {}

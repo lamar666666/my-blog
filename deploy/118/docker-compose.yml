@@ -1,0 +1,119 @@
+name: my-blog
+
+services:
+  postgres:
+    image: paradedb/paradedb:0.26.1-pg17
+    container_name: myblog-postgres
+    environment:
+      POSTGRES_DB: ${PG_DATABASE}
+      POSTGRES_USER: ${PG_USER}
+      POSTGRES_PASSWORD: ${PG_PASSWORD}
+      TZ: Asia/Shanghai
+    command: >-
+      postgres -c shared_buffers=160MB -c work_mem=8MB
+      -c maintenance_work_mem=64MB -c max_connections=60
+      -c effective_cache_size=512MB
+    volumes:
+      - /data/my-blog/data/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+    restart: unless-stopped
+    networks: [blog]
+
+  redis:
+    image: redis:7-alpine
+    container_name: myblog-redis
+    command: redis-server --appendonly yes --maxmemory 64mb --maxmemory-policy allkeys-lru --save 60 1
+    volumes:
+      - /data/my-blog/data/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 18
+    restart: unless-stopped
+    networks: [blog]
+
+  minio:
+    image: dappros/minio:RELEASE.2025-09-07T16-13-09Z
+    container_name: myblog-minio
+    command: server /data --console-address ':9001'
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - /data/my-blog/data/minio:/data
+    restart: unless-stopped
+    networks: [blog]
+
+  tts:
+    build:
+      context: /data/my-blog/deploy/tts
+    image: myblog-tts:local
+    container_name: myblog-tts
+    restart: unless-stopped
+    networks: [blog]
+
+  backend:
+    build:
+      context: /data/my-blog/app/backend
+    image: myblog-backend:local
+    container_name: myblog-backend
+    env_file: ./.env
+    environment:
+      SERVER_PORT: "8080"
+      TZ: Asia/Shanghai
+      JAVA_TOOL_OPTIONS: "-Xmx384m -Xms128m"
+      PG_HOST: postgres
+      PG_PORT: "5432"
+      PG_DATABASE: ${PG_DATABASE}
+      PG_USER: ${PG_USER}
+      PG_PASSWORD: ${PG_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      MINIO_ENDPOINT: http://minio:9000
+      TTS_URL: http://tts:8811
+      TTS_CACHE_DIR: /data/tts
+      COOKIE_SECURE: "false"
+      SITE_URL: http://118.89.203.87
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_BASE_URL: ${AI_BASE_URL:-https://opencode.ai/inference/go/openai/v1}
+      AI_MODEL: ${AI_MODEL:-deepseek-v4.1-flash}
+      # OpenCode Go 套餐不含 embedding 模型，向量索引默认留空关闭；需要时单独配 EMBED_*
+      EMBED_API_KEY: ${EMBED_API_KEY:-}
+      EMBED_BASE_URL: ${EMBED_BASE_URL:-}
+      EMBED_MODEL: ${EMBED_MODEL:-embedding-3}
+      NOTIFY_WEBHOOK_URL: ${NOTIFY_WEBHOOK_URL:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_started
+      tts:
+        condition: service_started
+    volumes:
+      - /data/my-blog/data/tts:/data/tts
+    restart: unless-stopped
+    networks: [blog]
+
+  frontend:
+    image: nginx:1.27-alpine
+    container_name: myblog-frontend
+    volumes:
+      - /data/my-blog/app/frontend/dist:/usr/share/nginx/html:ro
+      - /data/my-blog/deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - '80:80'
+    depends_on:
+      - backend
+    restart: unless-stopped
+    networks: [blog]
+
+networks:
+  blog:
+    name: my-blog-net

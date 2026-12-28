@@ -2,6 +2,7 @@ import { request, postStream, ApiError } from '../api.ts'
 import { SseParser } from './sse.ts'
 import type { PageContext } from './site.ts'
 import type {TaskGoal} from './task-progress.ts'
+import { uuid } from '../uuid.ts'
 
 export function ownsRunControls(message:{action?:boolean},active:object|undefined,state:string):boolean {
   return message===active&&message.action===true&&['planning','running','paused'].includes(state)
@@ -78,5 +79,5 @@ export async function streamAnswer(id:string,runId:string,signal:AbortSignal,onE
   } finally { reader.releaseLock() }
 }
 
-export function newRunId():string { return crypto.randomUUID() }
+export function newRunId():string { return uuid() }
 export function isTerminal(status:string):boolean { return ['IDLE','CLARIFY','COMPLETED','STOPPED','FAILED'].includes(status) }

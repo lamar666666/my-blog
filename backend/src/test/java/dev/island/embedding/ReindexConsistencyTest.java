@@ -181,8 +181,8 @@ class ReindexConsistencyTest {
         service.setIndexJobs(queue);
         var summaries=mock(dev.island.ai.ArticleSummaryService.class);
         doThrow(new java.util.concurrent.RejectedExecutionException("summary rejected")).when(summaries).generate(anyLong());
-        var articleService=new dev.island.article.ArticleService(articles,mock(org.springframework.data.redis.core.StringRedisTemplate.class),new ObjectMapper(),false,mock(dev.island.stats.StatsService.class),summaries,service);
-        var input=new dev.island.article.ArticleInput(article.title,article.slug,article.excerpt,"edited body",article.category,article.tags,"",true,false);
+        var articleService=new dev.island.article.ArticleService(articles,mock(org.springframework.data.redis.core.StringRedisTemplate.class),new ObjectMapper(),false,mock(dev.island.stats.StatsService.class),summaries,service,null);
+        var input=new dev.island.article.ArticleInput(article.title,article.slug,article.excerpt,"edited body",article.category,article.tags,"",true,false,null);
         assertThrows(java.util.concurrent.RejectedExecutionException.class,()->new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(tx->articleService.save(article.id,input)));
         assertEquals("edited body",articles.selectById(article.id).content);
         assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM article_index_job WHERE article_id=?",Integer.class,article.id));
@@ -208,11 +208,11 @@ class ReindexConsistencyTest {
     }
     private dev.island.article.ArticleService durableArticleService() {
         service.setIndexJobs(queue);
-        return new dev.island.article.ArticleService(articles,mock(org.springframework.data.redis.core.StringRedisTemplate.class),new ObjectMapper(),false,mock(dev.island.stats.StatsService.class),mock(dev.island.ai.ArticleSummaryService.class),service);
+        return new dev.island.article.ArticleService(articles,mock(org.springframework.data.redis.core.StringRedisTemplate.class),new ObjectMapper(),false,mock(dev.island.stats.StatsService.class),mock(dev.island.ai.ArticleSummaryService.class),service,null);
     }
     @Test void rolledBackArticleSaveRollsBackItsVersionJob() {
         var articleService=durableArticleService();
-        var input=new dev.island.article.ArticleInput(article.title,article.slug,article.excerpt,"rolled back content",article.category,article.tags,"",true,false);
+        var input=new dev.island.article.ArticleInput(article.title,article.slug,article.excerpt,"rolled back content",article.category,article.tags,"",true,false,null);
         new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(tx->{ articleService.save(article.id,input); tx.setRollbackOnly(); });
         assertEquals(article.content,articles.selectById(article.id).content);
         assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM article_index_job",Integer.class));
@@ -220,7 +220,7 @@ class ReindexConsistencyTest {
     }
     @Test void transactionalWithdrawalJoinsTheExistingArticleLock() {
         var articleService=durableArticleService();
-        var input=new dev.island.article.ArticleInput(article.title,article.slug,article.excerpt,article.content,article.category,article.tags,"",false,false);
+        var input=new dev.island.article.ArticleInput(article.title,article.slug,article.excerpt,article.content,article.category,article.tags,"",false,false,null);
         new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(tx->articleService.save(article.id,input));
         assertFalse(articles.selectById(article.id).published);
         assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM article_embedding WHERE article_id=?",Integer.class,article.id));

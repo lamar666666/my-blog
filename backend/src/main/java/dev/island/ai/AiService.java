@@ -39,6 +39,9 @@ public class AiService {
     private final String apiKey;
     private final String baseUrl;
     private final String model;
+    /** OpenCode Go 网关要求每个请求带 x-opencode-session 路由头，固定会话 ID 便于复用路由缓存。 */
+    private final String openCodeSession = java.util.UUID.randomUUID().toString();
+    private boolean usesOpenCodeSession() { return baseUrl != null && baseUrl.contains("opencode.ai"); }
     private final int maxTokens;
     @Value("${app.ai.request-timeout-seconds:60}")
     private int requestTimeoutSeconds = 60;
@@ -314,12 +317,13 @@ public class AiService {
                 "thinking", Map.of("type", "disabled"), "stream", true, "messages", prepared.payload()));
             if(streamUsageEnabled)requestBody.put("stream_options",Map.of("include_usage",true));
             String body=json.writeValueAsString(requestBody);
-            HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + "/chat/completions"))
+            HttpRequest.Builder streamRequest = HttpRequest.newBuilder(URI.create(baseUrl + "/chat/completions"))
                 .timeout(Duration.ofSeconds(90))
                 .header("Authorization", "Bearer " + apiKey)
                 .header("Content-Type", "application/json")
-                .header("Accept", "text/event-stream")
-                .POST(HttpRequest.BodyPublishers.ofString(body)).build();
+                .header("Accept", "text/event-stream");
+            if (usesOpenCodeSession()) streamRequest.header("x-opencode-session", openCodeSession);
+            HttpRequest request = streamRequest.POST(HttpRequest.BodyPublishers.ofString(body)).build();
             GraphTelemetry.beforeModel(maxTokens);
             attempted=true;started=System.nanoTime();
             HttpResponse<java.io.InputStream> response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
@@ -470,11 +474,12 @@ public class AiService {
                 } else requestBody.put("response_format", Map.of("type", "json_object"));
             }
             String body = json.writeValueAsString(requestBody);
-            HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + "/chat/completions"))
+            HttpRequest.Builder chatRequest = HttpRequest.newBuilder(URI.create(baseUrl + "/chat/completions"))
                 .timeout(Duration.ofSeconds(Math.max(10, Math.min(120, requestTimeoutSeconds))))
                 .header("Authorization", "Bearer " + apiKey)
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body)).build();
+                .header("Content-Type", "application/json");
+            if (usesOpenCodeSession()) chatRequest.header("x-opencode-session", openCodeSession);
+            HttpRequest request = chatRequest.POST(HttpRequest.BodyPublishers.ofString(body)).build();
             GraphTelemetry.beforeModel(maxTokens);
             attempted=true;started=System.nanoTime();
             HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());

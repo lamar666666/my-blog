@@ -59,4 +59,34 @@ public class SeoController {
         if (text == null) return "";
         return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
     }
+
+    /** llms.txt：给 AI 阅读器与 Agent 准备的站点说明与文章索引。 */
+    @GetMapping(value = "/llms.txt", produces = MediaType.TEXT_PLAIN_VALUE + ";charset=UTF-8")
+    public String llmsTxt() {
+        List<Article> articles = mapper.selectList(new QueryWrapper<Article>()
+                .select("slug", "title", "excerpt", "category", "tags").eq("published", true).orderByDesc("published_at"));
+        StringBuilder out = new StringBuilder();
+        out.append("# 孤岛 · lamar\n\n")
+           .append("> 全栈开发与 AI 应用的个人技术博客，记录 Spring Boot、Vue、PostgreSQL、Redis、Docker 与 Agent/RAG 实践。\n\n")
+           .append("站点地址：").append(siteUrl).append("\n")
+           .append("语言：中文\n\n")
+           .append("## 给 AI Agent\n\n")
+           .append("- MCP（Model Context Protocol，Streamable HTTP）：`POST ").append(siteUrl).append("/api/mcp`\n")
+           .append("  工具：search_articles / get_article / list_articles / get_site_info\n")
+           .append("- 文章 JSON API：`GET ").append(siteUrl).append("/api/articles?size=20`\n")
+           .append("- 单篇文章：`GET ").append(siteUrl).append("/api/articles/{slug}`\n")
+           .append("- 站点地图：`").append(siteUrl).append("/sitemap.xml`；RSS：`").append(siteUrl).append("/rss.xml`\n\n")
+           .append("## 页面\n\n")
+           .append("- [首页](").append(siteUrl).append("/) — 悬浮孤岛与最新文章\n")
+           .append("- [文章](").append(siteUrl).append("/articles) — 全部文章、搜索与筛选\n")
+           .append("- [岛图](").append(siteUrl).append("/atlas) — 文章知识群岛\n")
+           .append("- [圆桌](").append(siteUrl).append("/roundtable) — 多 Agent 公开讨论\n")
+           .append("- [项目](").append(siteUrl).append("/projects)、[随记](").append(siteUrl).append("/notes)、[关于](").append(siteUrl).append("/about)\n\n")
+           .append("## 文章\n\n");
+        for (Article a : articles) {
+            out.append("- [").append(a.title).append("](").append(siteUrl).append("/articles/").append(a.slug).append(") — ")
+               .append(a.excerpt == null ? "" : a.excerpt).append("\n");
+        }
+        return out.toString();
+    }
 }

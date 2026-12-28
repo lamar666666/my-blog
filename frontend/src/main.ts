@@ -15,3 +15,6 @@ window.addEventListener('unhandledrejection', e => {
 const app = createApp(App).use(createPinia()).use(router)
 installMotion(app)
 app.mount('#app')
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}) })
+}

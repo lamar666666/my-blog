@@ -12,7 +12,8 @@ CREATE TABLE IF NOT EXISTS article (
   featured BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMP NOT NULL,
   updated_at TIMESTAMP NOT NULL,
-  published_at TIMESTAMP NULL
+  published_at TIMESTAMP NULL,
+  publish_at TIMESTAMP NULL
 );
 CREATE TABLE IF NOT EXISTS app_metadata (
   setting_key VARCHAR(100) PRIMARY KEY,
@@ -83,3 +84,30 @@ CREATE TABLE IF NOT EXISTS article_index_job (
   UNIQUE(article_id, article_version)
 );
 CREATE INDEX IF NOT EXISTS article_index_job_due ON article_index_job(status,next_attempt_at,lease_until);
+
+CREATE TABLE IF NOT EXISTS article_revision (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  article_id BIGINT NOT NULL,
+  title VARCHAR(180) NOT NULL,
+  slug VARCHAR(160) NOT NULL,
+  excerpt VARCHAR(500) NOT NULL,
+  content LONGTEXT NOT NULL,
+  category VARCHAR(40) NOT NULL,
+  tags VARCHAR(240) NOT NULL DEFAULT '',
+  cover VARCHAR(1024) NOT NULL DEFAULT '',
+  published BOOLEAN NOT NULL DEFAULT FALSE,
+  featured BOOLEAN NOT NULL DEFAULT FALSE,
+  saved_at TIMESTAMP NOT NULL,
+  INDEX idx_revision_article (article_id, saved_at)
+);
+CREATE TABLE IF NOT EXISTS article_annotation (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  article_id BIGINT NOT NULL,
+  paragraph_index INT NOT NULL,
+  quote VARCHAR(300) NOT NULL DEFAULT '',
+  note VARCHAR(500) NOT NULL,
+  nickname VARCHAR(30) NOT NULL,
+  ip_hash VARCHAR(64) NOT NULL DEFAULT '',
+  created_at TIMESTAMP NOT NULL,
+  INDEX idx_annotation_article (article_id)
+);

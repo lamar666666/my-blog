@@ -6,6 +6,7 @@ import { Bot, X, SendHorizonal, LoaderCircle, Trash2, BookOpen, ChevronUp } from
 import { postStream, request,ApiError } from '../api'
 import type { Article, ArticlePage } from '../api'
 import { renderMarkdown } from '../markdown'
+import { copyText } from '../clipboard'
 import { useChat } from '../stores/chat'
 import { useTheme } from '../stores/theme'
 import { SseParser } from '../assistant/sse'
@@ -260,7 +261,7 @@ async function execute(action:Action,signal:AbortSignal) {
   } else if(action.type==='copy_article_link') {
     await verifyArticle(action.slug,signal)
     const href=new URL('/articles/'+action.slug,location.origin).href
-    await confirmationGate.request({label:'点击复制文章链接',perform:()=>navigator.clipboard.writeText(href)},signal)
+      await confirmationGate.request({label:'点击复制文章链接',perform:()=>copyText(href)},signal)
   } else if(action.type==='open_project') {
     const project=PROJECTS[action.project]
     if(!project)throw Error('项目不存在')
@@ -565,7 +566,7 @@ function changeMode(value:'auto'|'chat'|'actions') { if(pending.value)stopReply(
 function grow(e:Event){const el=e.target as HTMLTextAreaElement;el.style.height='auto';el.style.height=Math.min(el.scrollHeight,110)+'px'}
 const html=(m:Msg)=>renderMarkdown(m.text)
 watch(()=>msgs.value.length,scrollDown)
-watch(()=>chat.open,async open=>{if(open)await scrollDown();else {stopReply();if(['planning','running','paused'].includes(actionState.value))stopRun()}})
+watch(()=>chat.open,async open=>{if(open){await scrollDown();if(chat.prompt){const text=chat.prompt;chat.prompt='';input.value=text;await nextTick();await send()}}else {stopReply();if(['planning','running','paused'].includes(actionState.value))stopRun()}})
 watch(()=>route.fullPath,()=>{clearHighlight();if(pending.value&&!navigation)stopReply();if(!navigation&&['running','planning'].includes(actionState.value))pauseRun()})
 watch(()=>chat.article,slug=>{if(slug)msgs.value.push({role:'assistant',text:`已打开《${chat.articleTitle}》。助手会使用当前页面作为上下文。`,context:true})})
 onMounted(()=>{

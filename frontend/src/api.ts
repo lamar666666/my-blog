@@ -1,4 +1,5 @@
-export interface Article { id:number; title:string; slug:string; excerpt:string; aiSummary?:string; content:string; category:string; tags:string; cover:string; published:boolean; featured:boolean; createdAt:string; updatedAt:string; publishedAt:string|null; readingMinutes?:number; views?:number; snippet?:string|null }
+export interface Article { id:number; title:string; slug:string; excerpt:string; aiSummary?:string; content:string; category:string; tags:string; cover:string; published:boolean; featured:boolean; createdAt:string; updatedAt:string; publishedAt:string|null; publishAt?:string|null; readingMinutes?:number; views?:number; snippet?:string|null }
+export interface ArticleRevision { id:number; articleId:number; title:string; slug:string; excerpt:string; content:string; category:string; tags:string; cover:string; published:boolean; featured:boolean; savedAt:string }
 export interface StatsPoint { date:string; pv:number; uv:number }
 export interface StatsTop { slug:string; title:string; views:number }
 export interface Stats { todayPv:number; todayUv:number; daily:StatsPoint[]; top:StatsTop[] }
@@ -36,6 +37,10 @@ export async function request<T>(path:string,options:RequestInit={}):Promise<T>{
   const response=await send(path,options)
   if(response.status===204){if(path.includes('logout'))csrf=null;return undefined as T}
   return response.json()
+}
+export async function requestBlob(path:string,options:RequestInit={}):Promise<Blob>{
+  const response=await send(path,options)
+  return response.blob()
 }
 export async function postStream(path:string,body:unknown,signal?:AbortSignal):Promise<ReadableStream<Uint8Array>>{
   const response=await send(path,{method:'POST',body:JSON.stringify(body),signal})

@@ -25,9 +25,10 @@ public class SecurityConfig {
     @Bean SecurityFilterChain security(HttpSecurity http, HttpSessionSecurityContextRepository repository) throws Exception {
         return http.authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/mcp").permitAll()
                 .requestMatchers(HttpMethod.POST,"/api/ai/graph/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/**").permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/ai/chat", "/api/ai/chat/stream", "/api/ai/actions", "/api/ai/turn", "/api/roundtable/stream", "/api/track", "/api/articles/*/comments").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/ai/chat", "/api/ai/chat/stream", "/api/ai/actions", "/api/ai/turn", "/api/roundtable/stream", "/api/track", "/api/tts", "/api/articles/*/comments", "/api/articles/*/annotations").permitAll()
                 .requestMatchers("/api/auth/login", "/api/auth/logout", "/error").permitAll()
                 .anyRequest().denyAll())
             // Install headers before asynchronous SSE writers can commit the
@@ -37,7 +38,8 @@ public class SecurityConfig {
                     filter.setShouldWriteHeadersEagerly(true);return filter;
                 }
             }))
-            .csrf(csrf -> csrf.csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
+            .csrf(csrf -> csrf.csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
+                .ignoringRequestMatchers("/api/mcp"))
             .securityContext(ctx -> ctx.securityContextRepository(repository))
             .exceptionHandling(errors -> errors.authenticationEntryPoint((req,res,e) -> { res.setStatus(401); res.setContentType("application/json;charset=UTF-8"); res.getWriter().write("{\"message\":\"请先登录\"}"); })
                 .accessDeniedHandler((req,res,e) -> { res.setStatus(403); res.setContentType("application/json;charset=UTF-8");

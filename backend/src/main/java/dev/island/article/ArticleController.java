@@ -26,4 +26,6 @@ public class ArticleController {
     @PutMapping("/admin/articles/{id}") public Article update(@PathVariable long id, @Valid @RequestBody ArticleInput input) { return service.save(id, input); }
     @DeleteMapping("/admin/articles/{id}") @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable long id) { service.delete(id); }
+    @GetMapping("/admin/articles/{id}/revisions") public List<ArticleRevision> revisions(@PathVariable long id) { return service.revisions(id); }
+    @PostMapping("/admin/articles/{id}/revisions/{revisionId}/restore") public Article restore(@PathVariable long id, @PathVariable long revisionId) { return service.restoreRevision(id, revisionId); }
 }

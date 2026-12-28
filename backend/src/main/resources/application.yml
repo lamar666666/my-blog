@@ -64,6 +64,9 @@ app:
     username: ${MINIO_ROOT_USER}
     password: ${MINIO_ROOT_PASSWORD}
     bucket: island-images
+  tts:
+    url: ${TTS_URL:http://tts:8811}
+    cache-dir: ${TTS_CACHE_DIR:/data/tts}
   notify:
     webhook-url: ${NOTIFY_WEBHOOK_URL:}
     mail-to: ${MAIL_TO:}

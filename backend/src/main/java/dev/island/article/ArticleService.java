@@ -30,10 +30,12 @@ public class ArticleService {
     private final StatsService stats;
     private final ArticleSummaryService summaries;
     private final dev.island.embedding.RetrievalService retrieval;
+    private final ArticleRevisionMapper revisions;
     public ArticleService(ArticleMapper mapper, StringRedisTemplate redis, ObjectMapper json, @Value("${app.cache-enabled}") boolean cacheEnabled,
-                          StatsService stats, @Lazy ArticleSummaryService summaries, dev.island.embedding.RetrievalService retrieval) {
+                          StatsService stats, @Lazy ArticleSummaryService summaries, dev.island.embedding.RetrievalService retrieval,
+                          ArticleRevisionMapper revisions) {
         this.mapper = mapper; this.redis = redis; this.json = json; this.cacheEnabled = cacheEnabled;
-        this.stats = stats; this.summaries = summaries; this.retrieval = retrieval;
+        this.stats = stats; this.summaries = summaries; this.retrieval = retrieval; this.revisions = revisions;
     }
     public record ArticlePage(List<Article> items, long total, int page, int size) {}
     public ArticlePage list(String query, String category, int page, int size, boolean admin, boolean featured) {
@@ -180,8 +182,12 @@ public class ArticleService {
         String oldContent = a.content;
         String oldTitle = a.title;
         LocalDateTime now = LocalDateTime.now();
+        if (id != null) snapshot(a, now);
         if (id == null) a.createdAt = now;
         if (input.published() && (a.publishedAt == null || !Boolean.TRUE.equals(a.published))) a.publishedAt = now;
+        if (input.published()) a.publishAt = null;
+        else if (input.scheduledPublishAt() != null && input.scheduledPublishAt().isAfter(now)) a.publishAt = input.scheduledPublishAt();
+        else a.publishAt = null;
         a.title = input.title().trim(); a.slug = input.slug(); a.excerpt = input.excerpt().trim();
         a.content = input.content(); a.category = input.category().trim(); a.tags = input.tags() == null ? "" : input.tags().trim();
         a.cover = input.cover() == null ? "" : input.cover().trim(); a.published = input.published(); a.featured = input.featured(); a.updatedAt = now;
@@ -198,6 +204,59 @@ public class ArticleService {
 
         });
         return a;
+    }
+    /** 定时发布到点的草稿：改为已发布、触发摘要与索引，并让文章缓存失效。 */
+    @Transactional
+    public List<Article> publishDue() {
+        LocalDateTime now = LocalDateTime.now();
+        List<Article> due = mapper.selectList(new QueryWrapper<Article>()
+                .eq("published", false).isNotNull("publish_at").le("publish_at", now));
+        for (Article a : due) {
+            LocalDateTime dueAt = a.publishAt == null ? now : a.publishAt;
+            a.published = true;
+            a.publishedAt = dueAt.isAfter(now) ? now : dueAt;
+            a.publishAt = null;
+            a.updatedAt = now;
+            mapper.updateById(a);
+            invalidate(a.slug);
+            long savedId = a.id;
+            retrieval.reindex(savedId);
+            afterCommit(() -> summaries.generate(savedId));
+        }
+        return due;
+    }
+    /** 每次编辑前保存一份旧版本，供后台查看与恢复。 */
+    private void snapshot(Article old, LocalDateTime now) {
+        if (revisions == null || old == null || old.id == null) return;
+        ArticleRevision rev = new ArticleRevision();
+        rev.articleId = old.id;
+        rev.title = old.title;
+        rev.slug = old.slug;
+        rev.excerpt = old.excerpt;
+        rev.content = old.content == null ? "" : old.content;
+        rev.category = old.category;
+        rev.tags = old.tags == null ? "" : old.tags;
+        rev.cover = old.cover == null ? "" : old.cover;
+        rev.published = Boolean.TRUE.equals(old.published);
+        rev.featured = Boolean.TRUE.equals(old.featured);
+        rev.savedAt = now;
+        revisions.insert(rev);
+    }
+    public List<ArticleRevision> revisions(long articleId) {
+        find(articleId);
+        if (revisions == null) return List.of();
+        return revisions.selectList(new QueryWrapper<ArticleRevision>()
+                .eq("article_id", articleId).orderByDesc("saved_at").orderByDesc("id").last("LIMIT 30"));
+    }
+    @Transactional
+    public Article restoreRevision(long articleId, long revisionId) {
+        find(articleId);
+        ArticleRevision rev = revisions == null ? null : revisions.selectById(revisionId);
+        if (rev == null || !Long.valueOf(articleId).equals(rev.articleId))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "历史版本不存在");
+        ArticleInput input = new ArticleInput(rev.title, rev.slug, rev.excerpt, rev.content, rev.category,
+                rev.tags, rev.cover, Boolean.TRUE.equals(rev.published), Boolean.TRUE.equals(rev.featured), null);
+        return save(articleId, input);
     }
     private void afterCommit(Runnable task) {
         if (TransactionSynchronizationManager.isActualTransactionActive() && TransactionSynchronizationManager.isSynchronizationActive()) {
